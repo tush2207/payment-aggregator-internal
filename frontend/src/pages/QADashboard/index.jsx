@@ -47,7 +47,7 @@ import {
 import axios from 'axios';
 import { getMethod } from '&src/services/axiosConfig';
 import ApiUrls from '&src/services/apiUrls';
-import DatabaseTablesManager from './components/DatabaseTablesManager';
+import DatabaseTablesManager from '&src/pages/QADashboard/components/DatabaseTablesManager';
 
 // ── In-Memory Console Log Store for Live Session Monitoring ───────────────────
 let capturedConsoleLogs = [];
@@ -407,15 +407,6 @@ export default function QADashboard() {
 
         <Box sx={{ display: 'flex', gap: 1.5 }}>
           <Button
-            variant="outlined"
-            color="primary"
-            startIcon={<DownloadRounded />}
-            onClick={handleDownloadFullReport}
-            sx={{ fontWeight: 700, textTransform: 'none', borderRadius: '8px' }}
-          >
-            Export Full QA Report
-          </Button>
-          <Button
             variant="contained"
             color="secondary"
             startIcon={<PlayArrowRounded />}
@@ -429,6 +420,15 @@ export default function QADashboard() {
             }}
           >
             {isTestingAllApis ? 'Testing APIs...' : 'Test All Live APIs'}
+          </Button>
+          <Button
+            variant="outlined"
+            color="primary"
+            startIcon={<DownloadRounded />}
+            onClick={handleDownloadFullReport}
+            sx={{ fontWeight: 700, textTransform: 'none', borderRadius: '8px' }}
+          >
+            Export Full QA Report
           </Button>
         </Box>
       </Box>

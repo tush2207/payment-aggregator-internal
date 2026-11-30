@@ -26,18 +26,26 @@ They use `git`, `tar` (built into Windows 10 1803+ / Windows 11), and
 Open **Command Prompt**, `cd` into the repo (or anywhere inside it), then:
 
 ```cmd
-:: Auto-detect all git modified AND new (untracked) files
+:: Interactive menu: choose [1] Pack ALL App + Src, [2] Git changes, or [3] Manual
 scripts\deploy\Pack-Changes.bat
 
-:: Exclude new (untracked) files if desired
-scripts\deploy\Pack-Changes.bat -ExcludeUntracked
+:: Pack ALL backend\app and frontend\src directly (no prompts)
+scripts\deploy\Pack-Changes.bat -AppAndSrc -NonInteractive
 
-:: Pack specific files only, no prompts
-scripts\deploy\Pack-Changes.bat -Files "backend\app\core\config.py" -NonInteractive
+:: Auto-detect all git modified AND new (untracked) files
+scripts\deploy\Pack-Changes.bat -Git
+
+:: Exclude new (untracked) files in Git mode
+scripts\deploy\Pack-Changes.bat -Git -ExcludeUntracked
+
+:: Pack specific files or entire folders, no prompts
+scripts\deploy\Pack-Changes.bat -Files "backend\app,frontend\src" -NonInteractive
 ```
 
-**Pack Flow:**
-1. Check file changes (`git status --porcelain`)
+**Pack Modes:**
+1. **Full App & Src (`-AppAndSrc` / `-All`):** Copies all files from `backend\app` (excluding `__pycache__` and `*.pyc`) and `frontend\src`. Perfect for full releases or when working tree is already committed.
+2. **Git Changes (`-Git`):** Detects modified/untracked files via `git status --porcelain`. If no git changes are found, offers to switch to packing all App & Src.
+3. **Manual Paths (`-Files`):** Supports individual files or entire folders.
 2. Convert changed files to ZIP (`change_YYYYMMDD_HHMMSS.zip`)
 3. Convert to Base64 using `certutil -encode -f`
 4. Convert extension `.b64` to `.txt`

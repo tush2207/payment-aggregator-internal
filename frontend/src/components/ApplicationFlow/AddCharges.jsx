@@ -18,9 +18,9 @@ import PaymentsIcon from "@mui/icons-material/Payments";
 
 import { PROJECTION_CAL_DETAILS } from "&src/constants/PaymentAggregratorConstant";
 import aggregatorProjections from "&src/services/aggregatorProjections";
-import DialogWithHeader from "../Dialog/DialogWithHeader";
-import FullScreenLoader from "../Loaders/FullScreenLoader";
-import useStatusWiseAlert from "../ToastNotifications/useStatusWiseAlert";
+import DialogWithHeader from '&src/components/Dialog/DialogWithHeader';
+import FullScreenLoader from '&src/components/feedback/FullScreenLoader';
+import useStatusWiseAlert from '&src/components/feedback/ToastNotifications/useStatusWiseAlert';
 import { getProjectionsForCustomer, getChannelOrder, isZeroProjectionChannel } from "&src/utils/calculation";
 
 const AddCharges = ({

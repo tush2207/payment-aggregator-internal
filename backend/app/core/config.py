@@ -26,12 +26,21 @@ if env_path.exists():
                     pass
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 1. DEVELOPMENT MODE & DATABASE SWITCH
+# 1. ENVIRONMENT & OPERATION MODES: "DEV", "UAT", "PROD"
 # ─────────────────────────────────────────────────────────────────────────────
-# DEV_MODE:
-#   - False: Uses Oracle Database (via ORACLE_CONNECTION_STRING).
-#   - True : Uses local SQLite file database (paws.db).
-DEV_MODE: bool = os.getenv("DEV_MODE", "False").lower() in ("true", "1", "t", "yes", "y")
+# MODE:
+#   - "DEV"  : Standalone local development; LDAP bypassed, encryption disabled.
+#   - "UAT"  : User Acceptance Testing; LDAP bypassed, encryption disabled, MySQL/DB connected.
+#   - "PROD" : Production banking mode; LDAP enabled, AES-256 encryption enabled.
+MODE: str = os.getenv("MODE", "DEV").strip().upper()
+_dev_mode_env = os.getenv("DEV_MODE")
+if _dev_mode_env is not None and _dev_mode_env.strip() != "":
+    DEV_MODE: bool = _dev_mode_env.strip().lower() in ("true", "1", "t", "yes", "y")
+else:
+    DEV_MODE: bool = MODE == "DEV"
+IS_UAT: bool = MODE == "UAT"
+IS_DEV: bool = MODE == "DEV" or DEV_MODE
+IS_PROD: bool = MODE == "PROD" and not DEV_MODE and not IS_UAT
 
 # Oracle Database connection string (e.g. oracle+oracledb://PAWS_USER:Password1234@localhost:1521/?service_name=FREEPDB1)
 ORACLE_CONNECTION_STRING: str = os.getenv("ORACLE_CONNECTION_STRING", "")
@@ -43,10 +52,10 @@ if SQL_LITE_CONNECTION_STRING.startswith("sqlite:///./") or SQL_LITE_CONNECTION_
     SQL_LITE_CONNECTION_STRING = f"sqlite:///{SQL_LITE_DB_PATH.as_posix()}"
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 2. SECONDARY MASTER DATABASE (MSSQL Employee Directory)
+# 2. SECONDARY MASTER DATABASE (MySQL / MSSQL Employee Directory)
 # ─────────────────────────────────────────────────────────────────────────────
-# MSSQL Connection string for VEmployeeAllDetails view.
-# Bypassed automatically when DEV_MODE = True.
+EMPLOYEE_DB_TYPE: str = os.getenv("EMPLOYEE_DB_TYPE", "mysql").strip().lower()
+MYSQL_CONNECTION_STRING: str = os.getenv("MYSQL_CONNECTION_STRING", "")
 MSSQL_CONNECTION_STRING: str = os.getenv("MSSQL_CONNECTION_STRING", "")
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -57,8 +66,14 @@ LDAP_PORT: int = int(os.getenv("LDAP_PORT", "636"))
 LDAP_BASE_DN: str = os.getenv("LDAP_BASE_DN", "DC=CBI,DC=CO,DC=IN")
 LDAP_USER_DN: str = f"CN=Users,{LDAP_BASE_DN}" if LDAP_BASE_DN else ""
 DOMAIN: str = os.getenv("DOMAIN", "CBI")
-MODE: str = os.getenv("MODE", "PROD" if not DEV_MODE else "DEV")
-LDAP_ENABLED: bool = os.getenv("LDAP_ENABLED", "False").lower() in ("true", "1", "t", "yes", "y")
+
+# In DEV and UAT modes, LDAP is strictly bypassed unless explicitly forced via LDAP_ENABLED="True"
+_ldap_env = os.getenv("LDAP_ENABLED")
+if _ldap_env is not None and _ldap_env.strip() != "":
+    LDAP_ENABLED: bool = _ldap_env.lower() in ("true", "1", "t", "yes", "y")
+else:
+    LDAP_ENABLED: bool = False if (IS_DEV or IS_UAT) else True
+
 ACCESS_TOKEN_EXPIRE_MINUTES: int = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "480"))
 
 # Department code representing Central Office (CO) administrators
@@ -102,8 +117,21 @@ AGGREGATOR_PORTAL_URL: str = os.getenv("AGGREGATOR_PORTAL_URL", "http://localhos
 # ─────────────────────────────────────────────────────────────────────────────
 # 32-byte secret key (or passphrase) used for AES-256-GCM data encryption/decryption
 ENCRYPTION_KEY: str = os.getenv("ENCRYPTION_KEY", "CBI_PAPG_SECURE_AES256_KEY_2026_PROD#!")
+
+# In DEV and UAT modes, payload encryption is closed/disabled unless explicitly turned on
+_enc_env = os.getenv("E2E_PAYLOAD_ENCRYPTION_ENABLED")
+if _enc_env is not None and _enc_env.strip() != "":
+    E2E_PAYLOAD_ENCRYPTION_ENABLED: bool = _enc_env.lower() in ("true", "1", "t", "yes", "y")
+else:
+    E2E_PAYLOAD_ENCRYPTION_ENABLED: bool = False if (IS_DEV or IS_UAT) else True
+
 DATA_ENCRYPTION_ENABLED: bool = os.getenv("DATA_ENCRYPTION_ENABLED", "True").lower() in ("true", "1", "t", "yes", "y")
-E2E_PAYLOAD_ENCRYPTION_FORCE: bool = os.getenv("E2E_PAYLOAD_ENCRYPTION_FORCE", "False").lower() in ("true", "1", "t", "yes", "y")
+
+# In DEV and UAT modes, encryption force is strictly False
+if IS_DEV or IS_UAT or not E2E_PAYLOAD_ENCRYPTION_ENABLED:
+    E2E_PAYLOAD_ENCRYPTION_FORCE: bool = False
+else:
+    E2E_PAYLOAD_ENCRYPTION_FORCE: bool = os.getenv("E2E_PAYLOAD_ENCRYPTION_FORCE", "False").lower() in ("true", "1", "t", "yes", "y")
 
 
 

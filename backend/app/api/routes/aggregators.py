@@ -1,9 +1,12 @@
+import logging
 from fastapi import APIRouter, Depends, HTTPException, status, BackgroundTasks
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 from sqlalchemy import and_
 from typing import List, Optional, Any
 from datetime import datetime, timezone
+
+logger = logging.getLogger(__name__)
 from app.api.deps.dependencies import get_db, get_current_user, verify_write_permission, verify_admin_permission, is_admin_user
 from app.model.models import (
     ManageAggregatorInDB,
@@ -143,29 +146,52 @@ def create_manageAggregator(
     current_user: Any = Depends(verify_admin_permission)
 ):
     temp_password = generate_strong_password(14)
-    agg_dict = manageAggregator.dict() if hasattr(manageAggregator, "dict") else dict(manageAggregator)
-    
+    raw_dict = manageAggregator.dict() if hasattr(manageAggregator, "dict") else dict(manageAggregator)
+
+    # Remove internal credential / generated keys that conflict with constructor
+    for k in [
+        "failed_login_attempts", "failedLoginAttempts",
+        "must_reset_password", "mustResetPassword",
+        "hashed_password", "hashedPassword",
+        "aggregatorId", "id",
+    ]:
+        raw_dict.pop(k, None)
+
+    # Convert mobileNo to int if numeric
+    if "mobileNo" in raw_dict and raw_dict["mobileNo"] is not None:
+        try:
+            cleaned_mob = str(raw_dict["mobileNo"]).replace("-", "").replace(" ", "").replace("+", "").strip()
+            raw_dict["mobileNo"] = int(cleaned_mob) if cleaned_mob.isdigit() else None
+        except Exception:
+            raw_dict["mobileNo"] = None
+
+    valid_cols = {c.name for c in ManageAggregatorInDB.__table__.columns}
+    safe_kwargs = {k: v for k, v in raw_dict.items() if k in valid_cols and v is not None}
+
     new_manageAggregator = ManageAggregatorInDB(
-        **agg_dict,
-        hashed_password=hash_password(temp_password),
-        must_reset_password=True,
-        failed_login_attempts=0
+        **safe_kwargs,
+        hashedPassword=hash_password(temp_password),
+        mustResetPassword=True,
+        failedLoginAttempts=0,
     )
     db.add(new_manageAggregator)
     db.commit()
     db.refresh(new_manageAggregator)
 
     # Record Audit Log
-    admin_name = getattr(current_user, "EmployeeId", None) or getattr(current_user, "username", "CBI Admin")
-    log_aggregator_audit(
-        db=db,
-        action="ONBOARDED",
-        aggregatorId=new_manageAggregator.aggregatorId,
-        aggregatorName=new_manageAggregator.aggregatorName,
-        performedBy=str(admin_name),
-        userRole="ADMIN",
-        details=f"Aggregator onboarded by {admin_name}. Contact: {new_manageAggregator.contactPersonName} ({new_manageAggregator.email}). Temporary credentials generated & email dispatched."
-    )
+    try:
+        admin_name = getattr(current_user, "EmployeeId", None) or getattr(current_user, "username", "CBI Admin")
+        log_aggregator_audit(
+            db=db,
+            action="ONBOARDED",
+            aggregatorId=new_manageAggregator.aggregatorId,
+            aggregatorName=new_manageAggregator.aggregatorName,
+            performedBy=str(admin_name),
+            userRole="ADMIN",
+            details=f"Aggregator onboarded by {admin_name}. Contact: {new_manageAggregator.contactPersonName} ({new_manageAggregator.email}). Temporary credentials generated & email dispatched."
+        )
+    except Exception as e:
+        logger.warning(f"Audit log recording skipped: {e}")
 
     # Dispatch onboarding credentials email with temporary password
     if new_manageAggregator.email:
@@ -311,10 +337,21 @@ def update_manageAggregator(id: int, new_manageAggregator: ManageAggregatorUpdat
 
     old_status = getattr(existing_manageAggregator, "status", "active")
     changes = []
-    valid_cols = {c.name for c in ManageAggregatorInDB.__table__.columns}
-    update_data = new_manageAggregator.dict(exclude_unset=True) if hasattr(new_manageAggregator, 'dict') else new_manageAggregator.__dict__
+    valid_cols = {c.name for c in ManageAggregatorInDB.__table__.columns} - {"aggregatorId"}
+    update_data = new_manageAggregator.dict(exclude_unset=True) if hasattr(new_manageAggregator, 'dict') else dict(new_manageAggregator.__dict__)
+
+    if "mobileNo" in update_data:
+        if update_data["mobileNo"] is not None and str(update_data["mobileNo"]).strip() != "":
+            cleaned_mob = str(update_data["mobileNo"]).replace("-", "").replace(" ", "").replace("+", "").strip()
+            update_data["mobileNo"] = int(cleaned_mob) if cleaned_mob.isdigit() else None
+        else:
+            update_data["mobileNo"] = None
+
+    if "services" in update_data and isinstance(update_data["services"], list):
+        update_data["services"] = "|".join(str(s).strip() for s in update_data["services"] if str(s).strip())
+
     for key, value in update_data.items():
-        if key in valid_cols and value is not None:
+        if key in valid_cols and (value is not None or key in ("mobileNo", "alternateEmail")):
             old_val = getattr(existing_manageAggregator, key, None)
             if str(old_val) != str(value):
                 changes.append(f"{key}: '{old_val}' -> '{value}'")

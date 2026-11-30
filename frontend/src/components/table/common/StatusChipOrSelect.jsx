@@ -1,6 +1,6 @@
 import React from 'react';
 import { Chip, MenuItem, Select, Box } from '@mui/material';
-import TextFieldLabel from '@components/Label';
+import TextFieldLabel from '&src/components/Label';
 
 const CHIP_CONFIG = {
   active: { label: 'Active', color: '#15803d' },

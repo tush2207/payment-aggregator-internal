@@ -131,6 +131,7 @@ const WaiverForwardDialog = ({
           sx={{
             p: 2,
             mb: 2.5,
+            mt: 2.5,
             bgcolor: "#f8fafc",
             borderRadius: "10px",
             border: "1px solid #e2e8f0"

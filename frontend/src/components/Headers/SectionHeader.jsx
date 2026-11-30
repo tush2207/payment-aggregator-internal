@@ -27,10 +27,22 @@ const SectionHeader = ({
   const primaryColor = color || theme.palette.primary.main || '#176FC1';
   const descText = description || subtitle;
 
-  // Build combined actions list if buttonText provided
-  const combinedActions = [...actions];
+  // Separate export buttons so they are guaranteed to appear at the end right
+  const otherActions = [];
+  const exportActions = [];
+
+  (actions || []).forEach((act) => {
+    const labelStr = (act?.label || act?.text || '').toString().toLowerCase();
+    if (labelStr.includes('export')) {
+      exportActions.push(act);
+    } else {
+      otherActions.push(act);
+    }
+  });
+
+  const primaryButton = [];
   if (showButton && buttonText) {
-    combinedActions.push({
+    primaryButton.push({
       label: buttonText,
       onClick: onButtonClick,
       variant: 'contained',
@@ -38,6 +50,9 @@ const SectionHeader = ({
       ...buttonProps,
     });
   }
+
+  // Order: contextual actions -> primary creation action -> Export All button at the end right
+  const combinedActions = [...otherActions, ...primaryButton, ...exportActions];
 
   return (
     <Box sx={{ width: '100%', mb: 2.5 }}>

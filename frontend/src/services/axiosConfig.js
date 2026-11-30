@@ -2,10 +2,23 @@ import axios from 'axios';
 import { getCookie, removeCookie } from '&src/utils/cookies';
 import { encryptPayload, decryptPayload } from '&src/utils/crypto';
 
+const CURRENT_MODE = (
+  import.meta.env.VITE_MODE ||
+  (import.meta.env.VITE_DEV_MODE === 'true' ? 'DEV' : 'PROD')
+).toUpperCase();
+
+// In DEV and UAT modes, encryption is closed / disabled.
+// Only enable payload crypto in PROD mode when explicitly enabled and key is provided.
+const IS_DEV_OR_UAT =
+  CURRENT_MODE === 'DEV' ||
+  CURRENT_MODE === 'UAT' ||
+  import.meta.env.VITE_DEV_MODE === 'true' ||
+  import.meta.env.DEV;
+
 const IS_CRYPTO_ENABLED =
+  !IS_DEV_OR_UAT &&
   import.meta.env.VITE_E2E_ENCRYPTION_ENABLED === 'true' &&
-  !import.meta.env.DEV &&
-  import.meta.env.VITE_DEV_MODE !== 'true';
+  Boolean(import.meta.env.VITE_ENCRYPTION_KEY);
 
 // ── In-Flight Request Deduplication & In-Memory Response Cache ────────────────
 const inFlightRequests = new Map();

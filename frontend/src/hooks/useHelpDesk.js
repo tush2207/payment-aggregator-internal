@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import useToggle from './useToggle';
-import useQueryWebSocket from './useQueryWebSocket';
+import useToggle from '&src/hooks/useToggle';
+import useQueryWebSocket from '&src/hooks/useQueryWebSocket';
 import useStatusWiseAlert from '&src/components/feedback/ToastNotifications/useStatusWiseAlert';
 import HelpdeskServices from '&src/services/helpdesk';
 import { exportHelpDeskToExcel } from '&src/utils/excelExport';

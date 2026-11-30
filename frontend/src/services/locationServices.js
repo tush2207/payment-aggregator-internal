@@ -1,5 +1,5 @@
-import { getMethod } from './axiosConfig';
-import ApiUrls from './apiUrls';
+import { getMethod } from '&src/services/axiosConfig';
+import ApiUrls from '&src/services/apiUrls';
 
 export const locationServices = {
   getZones: async (config = {}) => {

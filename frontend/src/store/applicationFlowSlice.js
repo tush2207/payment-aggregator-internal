@@ -1,5 +1,5 @@
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
-import applicationServices from "../services/applications";
+import applicationServices from '&src/services/applications';
 
 // Async thunk to fetch latest application details by ID
 export const fetchApplicationDetails = createAsyncThunk(

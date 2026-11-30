@@ -89,13 +89,37 @@ except Exception as e:
     oracle_engine = None
     SessionLocal = None
 
-# --- MS SQL setup ---
-MSSQLBase = declarative_base()
+# --- Secondary / Employee Master DB setup (MySQL / MSSQL) ---
+EmployeeBase = declarative_base()
+MSSQLBase = EmployeeBase  # Backward compatibility alias
 
-if config.DEV_MODE:
-    mssql_engine = None
-    MSSQLSessionLocal = None
-else:
+# 1. MySQL Engine Setup
+mysql_engine = None
+MySQLSessionLocal = None
+if config.MYSQL_CONNECTION_STRING:
+    try:
+        mysql_engine = create_engine(
+            config.MYSQL_CONNECTION_STRING,
+            pool_pre_ping=True,
+            pool_recycle=1800,
+            pool_size=10,
+            max_overflow=5,
+            connect_args={"connect_timeout": 5},
+        )
+        MySQLSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=mysql_engine)
+        print("\n" + "=" * 75)
+        print("  [DATABASE ENGINE] Initialized MySQL Connection for Employee Master")
+        print(f"  [DATABASE ENGINE] URL  : {_mask_connection_url(config.MYSQL_CONNECTION_STRING)}")
+        print("=" * 75)
+    except Exception as e:
+        logger.error(f"Error initializing MySQL engine: {e}")
+        mysql_engine = None
+        MySQLSessionLocal = None
+
+# 2. MSSQL Engine Setup (Legacy fallback)
+mssql_engine = None
+MSSQLSessionLocal = None
+if config.MSSQL_CONNECTION_STRING and not config.DEV_MODE:
     try:
         mssql_engine = create_engine(
             config.MSSQL_CONNECTION_STRING,
@@ -122,6 +146,18 @@ def check_oracle_health() -> bool:
         return True
     except Exception as e:
         logger.warning(f"Database health check note: {e}")
+        return False
+
+
+def check_mysql_health() -> bool:
+    if mysql_engine is None:
+        return False
+    try:
+        with mysql_engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+        return True
+    except Exception as e:
+        logger.warning(f"MySQL health check note: {e}")
         return False
 
 
@@ -187,6 +223,13 @@ def init_db():
         Base.metadata.create_all(bind=oracle_engine)
         inspector = inspect(oracle_engine)
         created_tables = inspector.get_table_names()
+
+        if mysql_engine is not None and check_mysql_health():
+            try:
+                Base.metadata.create_all(bind=mysql_engine)
+                print("[DATABASE] [OK] Initialized 'employees' schema on MySQL Employee Master DB.")
+            except Exception as e_my:
+                logger.debug(f"MySQL schema init notice: {e_my}")
 
         target_tables = [
             'aggregator_audit_logs',
@@ -331,18 +374,7 @@ def init_db():
     except Exception as e:
         logger.debug(f"DB column verification notice: {e}")
 
-    # 5. Seed default reference data if tables are empty
-    try:
-        from app.database.seed_data import seed_default_data
-        seed_db = SessionLocal()
-        try:
-            seed_default_data(seed_db)
-        finally:
-            seed_db.close()
-    except Exception as e:
-        logger.debug(f"DB auto-seed notice: {e}")
-
-    # 6. Initialization complete
+    # 5. Initialization complete
     print(f"[DATABASE] [OK] Database initialization complete. All tables ready.\n")
 
 

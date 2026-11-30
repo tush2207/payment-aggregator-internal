@@ -2108,7 +2108,10 @@ async def create_complex_projectionDetails(request: Request, db: Session = Depen
 
 @router.get('/api/applications/trial-api')
 async def application_trial_api(request: Request, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    application = await request.json()
+    try:
+        application = await request.json()
+    except Exception:
+        application = None
     return "done"
 
 # --- Files ---

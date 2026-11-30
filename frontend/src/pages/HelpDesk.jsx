@@ -107,22 +107,7 @@ const ManageHelpDesk = () => {
   const totalPages = Math.ceil(filteredTickets.length / rowsPerPage) || 1;
 
   const headerActions = useMemo(() => {
-    const list = [
-      {
-        label: 'Export All',
-        onClick: handleExportExcel,
-        variant: 'outlined',
-        color: 'primary',
-        startIcon: <FileDownloadRounded />,
-        sx: {
-          fontWeight: 700,
-          borderRadius: '8px',
-          px: 2.2,
-          py: 0.9,
-          boxShadow: '0 2px 8px rgba(155, 10, 46, 0.25)',
-        },
-      },
-    ];
+    const list = [];
     if (!isCO) {
       list.push({
         label: isMobile ? 'Add' : 'Add Query',
@@ -132,6 +117,20 @@ const ManageHelpDesk = () => {
         startIcon: <Add />,
       });
     }
+    list.push({
+      label: 'Export All',
+      onClick: handleExportExcel,
+      variant: 'outlined',
+      color: 'primary',
+      startIcon: <FileDownloadRounded />,
+      sx: {
+        fontWeight: 700,
+        borderRadius: '8px',
+        px: 2.2,
+        py: 0.9,
+        boxShadow: '0 2px 8px rgba(155, 10, 46, 0.25)',
+      },
+    });
     return list;
   }, [isCO, isMobile, handleOpen, handleExportExcel]);
 

@@ -1,7 +1,7 @@
 import { Snackbar } from '@mui/material';
 import Alert from '@mui/material/Alert';
 import { createContext, useContext } from 'react';
-import useToastNotifications from './useToastNotifications';
+import useToastNotifications from '&src/components/feedback/ToastNotifications/useToastNotifications';
 
 const ToastNotificationsContext = createContext();
 

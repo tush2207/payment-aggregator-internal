@@ -75,9 +75,14 @@ class EndToEndCryptoMiddleware(BaseHTTPMiddleware):
         # X-Encrypted-Payload: true, Accept-Encryption: aes256gcm, X-Cipher: aes256gcm
         req_enc_header = request.headers.get("x-encrypted-payload", "").lower() in ("true", "1", "yes")
         accept_enc_header = "aes256gcm" in request.headers.get("accept-encryption", "").lower()
+        encryption_enabled = getattr(config, "E2E_PAYLOAD_ENCRYPTION_ENABLED", False)
         forced_global = getattr(config, "E2E_PAYLOAD_ENCRYPTION_FORCE", False)
+        is_dev_or_uat = getattr(config, "IS_DEV", False) or getattr(config, "IS_UAT", False)
 
-        if req_enc_header or accept_enc_header or forced_global:
+        # In DEV or UAT mode, or when payload encryption is disabled, do NOT encrypt responses
+        if (is_dev_or_uat or not encryption_enabled) and not forced_global:
+            should_encrypt_response = False
+        elif req_enc_header or forced_global or (encryption_enabled and accept_enc_header):
             should_encrypt_response = True
 
         # ─────────────────────────────────────────────────────────────────────
@@ -99,7 +104,8 @@ class EndToEndCryptoMiddleware(BaseHTTPMiddleware):
                     if body_str.startswith(CIPHER_PREFIX) or body_str.startswith('"enc:aes256gcm:'):
                         clean_cipher = body_str.strip('"')
                         decrypted_str = decrypt_data(clean_cipher)
-                        should_encrypt_response = True
+                        if encryption_enabled and not is_dev_or_uat:
+                            should_encrypt_response = True
 
                     # Case B: Body is a JSON object containing an encrypted field
                     elif body_str.startswith("{") and body_str.endswith("}"):
@@ -117,12 +123,14 @@ class EndToEndCryptoMiddleware(BaseHTTPMiddleware):
                             )
                             if isinstance(cipher_val, str) and cipher_val.startswith(CIPHER_PREFIX):
                                 decrypted_str = decrypt_data(cipher_val)
-                                should_encrypt_response = True
+                                if encryption_enabled and not is_dev_or_uat:
+                                    should_encrypt_response = True
 
                     # If request had X-Encrypted-Payload header and wasn't decrypted by prefix check
-                    if decrypted_str is None and req_enc_header and body_str:
+                    if decrypted_str is None and req_enc_header and body_str and (encryption_enabled or forced_global):
                         decrypted_str = decrypt_data(body_str)
-                        should_encrypt_response = True
+                        if encryption_enabled and not is_dev_or_uat:
+                            should_encrypt_response = True
 
                     # If payload was decrypted, replace the request body for downstream route handlers
                     if decrypted_str is not None:

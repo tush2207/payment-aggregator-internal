@@ -15,8 +15,94 @@ def seed_default_data(db):
             ManageAggregatorInDB,
             ApplicationsInDB,
             PaymentAggregatorInDB,
-            ProjectionDetailsInDB
+            ProjectionDetailsInDB,
+            EmployeeInDB
         )
+        # 0. Seed Authentic Central Bank of India Staff Profiles
+        try:
+            if db.query(EmployeeInDB).count() == 0:
+                staff_members = [
+                    EmployeeInDB(
+                        id=145538,
+                        name="Central Office Administrator",
+                        email="admin.co@cbi.co.in",
+                        phone="9820011223",
+                        designation="Chief Manager",
+                        grade="Scale-IV",
+                        department="Information Technology",
+                        dept_cd="CO08646",
+                        location_type="CO",
+                        branch_id=1000,
+                        branch_name="Central Office Mumbai",
+                        region_id=100,
+                        region_name="Corporate Office",
+                        zone_id=0,
+                        zone_name="Central Office",
+                        is_active="Y",
+                    ),
+                    EmployeeInDB(
+                        id=145539,
+                        name="West Zonal Head",
+                        email="zm.west@cbi.co.in",
+                        phone="9820022334",
+                        designation="Zonal Manager",
+                        grade="Scale-V",
+                        department="Zonal Management",
+                        dept_cd="ZO001",
+                        location_type="ZO",
+                        branch_id=1002,
+                        branch_name="West Zonal Office",
+                        region_id=10,
+                        region_name="Mumbai Metropolitan Region",
+                        zone_id=1,
+                        zone_name="West Zone",
+                        is_active="Y",
+                    ),
+                    EmployeeInDB(
+                        id=145540,
+                        name="Mumbai South Regional Head",
+                        email="rm.south@cbi.co.in",
+                        phone="9820033445",
+                        designation="Regional Manager",
+                        grade="Scale-IV",
+                        department="Regional Operations",
+                        dept_cd="RO001",
+                        location_type="RO",
+                        branch_id=1003,
+                        branch_name="Mumbai South Regional Office",
+                        region_id=10,
+                        region_name="Mumbai Region",
+                        zone_id=1,
+                        zone_name="West Zone",
+                        is_active="Y",
+                    ),
+                    EmployeeInDB(
+                        id=145541,
+                        name="Mumbai Main Branch Officer",
+                        email="bm.main@cbi.co.in",
+                        phone="9820044556",
+                        designation="Branch Manager",
+                        grade="Scale-III",
+                        department="Retail Digital Banking",
+                        dept_cd="BO001",
+                        location_type="BO",
+                        branch_id=1001,
+                        branch_name="Mumbai Main Branch",
+                        region_id=10,
+                        region_name="Mumbai Region",
+                        zone_id=1,
+                        zone_name="West Zone",
+                        is_active="Y",
+                    )
+                ]
+                for emp in staff_members:
+                    db.add(emp)
+                db.commit()
+                print("[SEED] Seeded authentic Central Bank of India staff members (145538, 145539, 145540, 145541).")
+        except Exception as e_emp:
+            db.rollback()
+            logger.debug(f"Employee seed notice: {e_emp}")
+
         # 1. Seed Default Admin User
         if db.query(User).count() == 0:
             default_user = User(
@@ -174,7 +260,39 @@ def seed_default_data(db):
                         ))
 
         db.commit()
+        _sync_oracle_sequences(db)
         logger.info("Default seed data initialized successfully.")
     except Exception as e:
         logger.warning(f"Seed data note: {e}")
         db.rollback()
+
+
+def _sync_oracle_sequences(db):
+    """Advance Oracle sequences past any explicitly seeded primary keys."""
+    if db.bind is None or db.bind.dialect.name != "oracle":
+        return
+    from sqlalchemy import func, text
+    from app.model.models import ManageAggregatorInDB, ApplicationsInDB
+
+    seq_models = [
+        ("manage_aggregator_id_seq", ManageAggregatorInDB.aggregatorId),
+        ("applications_id_seq", ApplicationsInDB.applicationId),
+    ]
+    for seq_name, pk_col in seq_models:
+        try:
+            max_id = db.query(func.coalesce(func.max(pk_col), 0)).scalar() or 0
+            if max_id <= 0:
+                continue
+            next_val = db.execute(text(f"SELECT {seq_name}.NEXTVAL FROM DUAL")).scalar()
+            if next_val is not None and next_val < max_id:
+                step = max_id - next_val
+                db.execute(text(f"ALTER SEQUENCE {seq_name} INCREMENT BY {step}"))
+                try:
+                    db.execute(text(f"SELECT {seq_name}.NEXTVAL FROM DUAL")).scalar()
+                finally:
+                    db.execute(text(f"ALTER SEQUENCE {seq_name} INCREMENT BY 1"))
+            db.commit()
+        except Exception as e:
+            db.rollback()
+            logger.debug(f"Oracle sequence sync note for {seq_name}: {e}")
+

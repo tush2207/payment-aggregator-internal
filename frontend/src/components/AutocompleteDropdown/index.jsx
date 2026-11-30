@@ -1,7 +1,7 @@
 import React from "react";
 import { Autocomplete, TextField, Checkbox, Chip, Box, Typography, createFilterOptions } from "@mui/material";
 import { CheckBox, CheckBoxOutlineBlank, AddCircleOutline } from "@mui/icons-material";
-import TextFieldLabel from "../Label";
+import TextFieldLabel from '&src/components/Label';
 
 const icon = <CheckBoxOutlineBlank fontSize="small" />;
 const checkedIcon = <CheckBox fontSize="small" />;

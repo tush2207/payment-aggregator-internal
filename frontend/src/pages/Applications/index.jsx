@@ -30,7 +30,7 @@ import applicationServices from '&src/services/applications';
 import { selectUserRole, selectDialogOpen, openWorkflowDialog } from '&src/store/applicationFlowSlice';
 import { exportApplicationsToExcel } from '&src/utils/excelExport';
 import { getCurrentFinancialYear } from '&src/utils';
-import AggregatorApplicationsTable from './AggregatorApplicationsTable';
+import AggregatorApplicationsTable from '&src/pages/Applications/AggregatorApplicationsTable';
 
 export default function Applications() {
   const theme = useTheme();

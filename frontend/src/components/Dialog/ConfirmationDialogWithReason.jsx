@@ -1,8 +1,8 @@
 import React from "react";
 import { Box, Button, DialogContent, Typography } from "@mui/material";
-import DialogWithHeader from "./DialogWithHeader";
-import { TextAreaField } from "../FormFields";
-import FullScreenLoader from "../Loaders/FullScreenLoader";
+import DialogWithHeader from '&src/components/Dialog/DialogWithHeader';
+import { TextAreaField } from "&src/components/form/FormFields";
+import FullScreenLoader from '&src/components/feedback/FullScreenLoader';
 
 const ConfirmationDialogWithReason = ({
   open,

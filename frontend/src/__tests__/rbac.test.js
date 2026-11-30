@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isUserAdmin, ADMIN_USERS } from '../utils/auth';
+import { isUserAdmin, ADMIN_USERS } from '&src/utils/auth';
 
 describe('Role-Based Access Control (RBAC) & Security Matrix', () => {
   const USERS = {

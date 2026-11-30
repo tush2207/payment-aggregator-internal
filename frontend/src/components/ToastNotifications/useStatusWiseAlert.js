@@ -1,14 +1,1 @@
-import { useShowToastNotifications } from "./ToastNotificationsProvider";
-
-const useStatusWiseAlert = () => {
-	const { showAlertNotification } = useShowToastNotifications();
-
-	const successNotification = (message) => showAlertNotification(message, 'success');
-	const infoNotification = (message) => showAlertNotification(message, 'info');
-	const warningNotification = (message) => showAlertNotification(message, 'warning');
-	const errorNotification = (message) => showAlertNotification(message, 'error');
-
-	return { successNotification, infoNotification, warningNotification, errorNotification };
-};
-
-export default useStatusWiseAlert;
+export { default } from '&src/components/feedback/ToastNotifications/useStatusWiseAlert';

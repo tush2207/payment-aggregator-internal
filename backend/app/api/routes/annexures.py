@@ -98,12 +98,10 @@ def resolve_current_user_safe(request: Request) -> Any:
         except Exception:
             pass
 
-    return type("CurrentUser", (), {
-        "username": "139822",
-        "EmployeeId": "139822",
-        "LocationType": "CO",
-        "role": "CO"
-    })()
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Authentication credentials required to access annexures."
+    )
 
 
 def check_co_permission(request: Request):
@@ -111,7 +109,7 @@ def check_co_permission(request: Request):
     user_role = str(getattr(current_user, "LocationType", "") or getattr(current_user, "role", "") or "").upper()
     user_id = str(getattr(current_user, "EmployeeId", "") or getattr(current_user, "username", "")).strip()
 
-    if user_role not in ["CO", "ADMIN"] and user_id not in ["139822"]:
+    if user_role not in ["CO", "ADMIN"] and user_id not in config.ADMIN_USERS:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only Central Office (CO) or Admin authority is permitted to manage official agreement annexures."

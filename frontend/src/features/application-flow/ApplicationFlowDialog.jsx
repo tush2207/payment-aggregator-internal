@@ -34,9 +34,9 @@ import {
   selectCurrentStep,
   updateApplicationWorkflow,
 } from "&src/store/applicationFlowSlice";
-import RoleBasedWorkflowStepper from "./RoleBasedWorkflowStepper";
-import WorkflowTabs from "./WorkflowTabs";
-import ApplicationHelpdeskSection from "./ApplicationHelpdeskSection";
+import RoleBasedWorkflowStepper from '&src/features/application-flow/RoleBasedWorkflowStepper';
+import WorkflowTabs from '&src/features/application-flow/WorkflowTabs';
+import ApplicationHelpdeskSection from '&src/features/application-flow/ApplicationHelpdeskSection';
 import useStatusWiseAlert from "&src/components/feedback/ToastNotifications/useStatusWiseAlert";
 import { isUserAdmin } from "&src/utils";
 

@@ -1,4 +1,4 @@
-import { useShowToastNotifications } from "./ToastNotificationsProvider";
+import { useShowToastNotifications } from '&src/components/feedback/ToastNotifications/ToastNotificationsProvider';
 
 const useStatusWiseAlert = () => {
 	const { showAlertNotification } = useShowToastNotifications();

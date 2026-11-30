@@ -15,7 +15,7 @@ import {
 } from '@mui/icons-material';
 import FullScreenLoader from '&src/components/feedback/FullScreenLoader';
 import { useManageHelpDeskForm } from '&src/hooks/useManageHelpDeskForm';
-import { HelpDeskTicketFields, FormSectionHeader } from './HelpDeskTicketFields';
+import { HelpDeskTicketFields, FormSectionHeader } from '&src/features/helpdesk/HelpDeskTicketFields';
 import { TicketChatSection } from '&src/components/TicketChatSection';
 
 /**

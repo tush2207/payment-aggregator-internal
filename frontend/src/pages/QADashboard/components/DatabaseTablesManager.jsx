@@ -32,7 +32,7 @@ import {
   LayersClearRounded,
 } from '@mui/icons-material';
 import applicationServices from '&src/services/applications';
-import TruncateConfirmModal from './TruncateConfirmModal';
+import TruncateConfirmModal from '&src/pages/QADashboard/components/TruncateConfirmModal';
 
 export default function DatabaseTablesManager() {
   const [tables, setTables] = useState([]);

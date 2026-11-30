@@ -21,9 +21,9 @@ import AssignmentIcon from "@mui/icons-material/Assignment";
 import BusinessIcon from "@mui/icons-material/Business";
 import BadgeIcon from "@mui/icons-material/Badge";
 import DescriptionIcon from "@mui/icons-material/Description";
-import AutocompleteDropdown from "../AutocompleteDropdown";
-import DialogWithHeader from "../Dialog/DialogWithHeader";
-import FullScreenLoader from "../Loaders/FullScreenLoader";
+import AutocompleteDropdown from '&src/components/AutocompleteDropdown';
+import DialogWithHeader from '&src/components/Dialog/DialogWithHeader';
+import FullScreenLoader from '&src/components/feedback/FullScreenLoader';
 
 const POForm = ({ 
     openPOModal, 

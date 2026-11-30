@@ -1,5 +1,5 @@
-import ApiUrls from "./apiUrls";
-import { deleteMethod, getMethod, postMethod, putMethod } from "./axiosConfig";
+import ApiUrls from '&src/services/apiUrls';
+import { deleteMethod, getMethod, postMethod, putMethod } from '&src/services/axiosConfig';
 
 const manageAggregatorServices = {
   //  Get all aggregators

@@ -20,7 +20,7 @@ import { NumberField } from '&src/components/form/FormFields';
 import AutocompleteDropdown from '&src/components/AutocompleteDropdown';
 import TextFieldLabel from '&src/components/Label';
 import useStatusWiseAlert from '&src/components/feedback/ToastNotifications/useStatusWiseAlert';
-import { FormSectionHeader } from './FormSectionHeader';
+import { FormSectionHeader } from '&src/features/payment-aggregator/FormSectionHeader';
 
 /**
  * Section 4: Commercial Projections & Banking Business

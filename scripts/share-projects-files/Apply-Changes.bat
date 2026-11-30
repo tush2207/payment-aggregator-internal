@@ -163,9 +163,13 @@ for /f "tokens=2 delims==" %%I in ('wmic os get localdatetime /value 2^>nul ^| f
 if not "%DT%"=="" set "TIMESTAMP=%DT:~0,8%_%DT:~8,6%"
 
 if "%TIMESTAMP%"=="" (
+    for /f %%P in ('powershell -NoProfile -Command "Get-Date -Format yyyyMMdd_HHmmss" 2^>nul') do set "TIMESTAMP=%%P"
+)
+
+if "%TIMESTAMP%"=="" (
     set "CUR_DATE=%DATE%"
     set "CUR_TIME=%TIME: =0%"
-    set "TIMESTAMP=%CUR_DATE:~6,4%%CUR_DATE:~3,2%%CUR_DATE:~0,2%_%CUR_TIME:~0,2%%CUR_TIME:~3,2%%CUR_TIME:~6,2%"
+    set "TIMESTAMP=!CUR_DATE:~6,4!!CUR_DATE:~3,2!!CUR_DATE:~0,2!_!CUR_TIME:~0,2!!CUR_TIME:~3,2!!CUR_TIME:~6,2!"
 )
 
 set "BACKUPFILENAME=backup_%TIMESTAMP%.zip"

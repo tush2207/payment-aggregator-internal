@@ -1,5 +1,5 @@
 import { configureStore } from "@reduxjs/toolkit";
-import applicationFlowReducer from "./applicationFlowSlice";
+import applicationFlowReducer from '&src/store/applicationFlowSlice';
 
 export const store = configureStore({
   reducer: {

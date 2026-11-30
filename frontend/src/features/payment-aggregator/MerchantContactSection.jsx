@@ -2,7 +2,7 @@ import React from 'react';
 import { Grid } from '@mui/material';
 import { ContactMailRounded } from '@mui/icons-material';
 import { EmailField, MobileNoField } from '&src/components/form/FormFields';
-import { FormSectionHeader } from './FormSectionHeader';
+import { FormSectionHeader } from '&src/features/payment-aggregator/FormSectionHeader';
 
 /**
  * Section 2: Contact & Authorized Coordinates

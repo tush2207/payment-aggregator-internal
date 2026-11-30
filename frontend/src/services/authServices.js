@@ -1,5 +1,5 @@
-import ApiUrls from "./apiUrls";
-import { getMethod, postMethod } from "./axiosConfig";
+import ApiUrls from '&src/services/apiUrls';
+import { getMethod, postMethod } from '&src/services/axiosConfig';
 
 const AuthServices = {
   // ── Single DEV Login API (Matches bank-unified-portal /auth/dev-token) ──────

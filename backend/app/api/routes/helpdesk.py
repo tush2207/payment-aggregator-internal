@@ -174,15 +174,6 @@ async def create_ticket(
     return JSONResponse(content=serialized, status_code=status.HTTP_201_CREATED)
 
 
-@router.get("/api/helpdesk/{ticket_id}")
-@router.get("/helpdesk/{ticket_id}")
-def get_ticket(ticket_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    ticket = db.query(HelpDesk).filter(HelpDesk.id == ticket_id).first()
-    if not ticket:
-        raise HTTPException(status_code=404, detail="Ticket not found")
-    return serialize_ticket(ticket)
-
-
 @router.get("/api/helpdesk/")
 @router.get("/api/helpdesk")
 @router.get("/helpdesk/")
@@ -210,6 +201,15 @@ def get_all_tickets(
         "resolvedTkCount": resolved_count,
         "pendingTkCount": pending_count
     }
+
+
+@router.get("/api/helpdesk/{ticket_id}")
+@router.get("/helpdesk/{ticket_id}")
+def get_ticket(ticket_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    ticket = db.query(HelpDesk).filter(HelpDesk.id == ticket_id).first()
+    if not ticket:
+        raise HTTPException(status_code=404, detail="Ticket not found")
+    return serialize_ticket(ticket)
 
 
 @router.get("/api/helpdesk/application/{application_id}/summary")

@@ -21,7 +21,7 @@ import AutocompleteDropdown from '&src/components/AutocompleteDropdown';
 import TextFieldLabel from '&src/components/Label';
 import useStatusWiseAlert from '&src/components/feedback/ToastNotifications/useStatusWiseAlert';
 import { BUSINESS_CATEGORIES, ENTITY_BUSINESS_CATEGORIES } from '&src/constants/PaymentAggregratorConstant';
-import { FormSectionHeader } from './FormSectionHeader';
+import { FormSectionHeader } from '&src/features/payment-aggregator/FormSectionHeader';
 
 /**
  * Section 1: Customer & Entity Profile

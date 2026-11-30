@@ -2,7 +2,6 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tsconfigPaths from 'vite-tsconfig-paths';
 import { resolve } from 'path';
-import { VitePWA } from 'vite-plugin-pwa';
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
@@ -63,129 +62,11 @@ export default defineConfig(({ mode }) => {
         },
       }),
       tsconfigPaths(),
-      VitePWA({
-        registerType: 'autoUpdate',
-        devOptions: { enabled: true },
-        includeAssets: ['favicon.svg', 'favicon.ico', 'favicon-192x192.png', 'favicon-512x512.png'],
-        workbox: {
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff,woff2}'],
-          cleanupOutdatedCaches: true,
-          clientsClaim: true,
-          skipWaiting: true,
-          runtimeCaching: [
-            {
-              urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'google-fonts-cache',
-                expiration: {
-                  maxEntries: 10,
-                  maxAgeSeconds: 60 * 60 * 24 * 365,
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
-              },
-            },
-            {
-              urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'gstatic-fonts-cache',
-                expiration: {
-                  maxEntries: 20,
-                  maxAgeSeconds: 60 * 60 * 24 * 365,
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
-              },
-            },
-            {
-              urlPattern: /\.(?:png|jpg|jpeg|svg|gif|webp)$/i,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'image-assets-cache',
-                expiration: {
-                  maxEntries: 60,
-                  maxAgeSeconds: 60 * 60 * 24 * 30, // 30 days
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
-              },
-            },
-            {
-              urlPattern: /\/api\/(?:all-manage-aggregator|applications\/all-manage-aggregator|annexures\/all)/i,
-              handler: 'NetworkFirst',
-              options: {
-                cacheName: 'api-metadata-cache',
-                networkTimeoutSeconds: 2,
-                expiration: {
-                  maxEntries: 30,
-                  maxAgeSeconds: 60 * 10, // 10 minutes
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
-              },
-            },
-          ],
-        },
-        manifest: {
-          name: 'Central Bank of India - Payment Aggregator Portal',
-          short_name: 'PAPG Portal',
-          description: 'Payment Aggregator Request Automation Portal',
-          theme_color: '#004c8f',
-          background_color: '#ffffff',
-          display: 'standalone',
-          start_url: '/',
-          icons: [
-            {
-              src: 'favicon-192x192.png',
-              sizes: '192x192',
-              type: 'image/png',
-            },
-            {
-              src: 'favicon-512x512.png',
-              sizes: '512x512',
-              type: 'image/png',
-            },
-          ],
-        },
-      }),
     ],
 
     resolve: {
       alias: {
         '&src': resolve(__dirname, 'src'),
-        '@src': resolve(__dirname, 'src'),
-        '@': resolve(__dirname, 'src'),
-        'src': resolve(__dirname, 'src'),
-        '@components': resolve(__dirname, 'src/components'),
-        '&components': resolve(__dirname, 'src/components'),
-        '@services': resolve(__dirname, 'src/services'),
-        '&services': resolve(__dirname, 'src/services'),
-        '@hooks': resolve(__dirname, 'src/hooks'),
-        '&hooks': resolve(__dirname, 'src/hooks'),
-        '@pages': resolve(__dirname, 'src/pages'),
-        '&pages': resolve(__dirname, 'src/pages'),
-        '@utils': resolve(__dirname, 'src/utils'),
-        '&utils': resolve(__dirname, 'src/utils'),
-        '@modules': resolve(__dirname, 'src/modules'),
-        '&modules': resolve(__dirname, 'src/modules'),
-        '@constants': resolve(__dirname, 'src/constants'),
-        '&constants': resolve(__dirname, 'src/constants'),
-        '@store': resolve(__dirname, 'src/store'),
-        '&store': resolve(__dirname, 'src/store'),
-        '@assets': resolve(__dirname, 'src/assets'),
-        '&assets': resolve(__dirname, 'src/assets'),
-        '@routes': resolve(__dirname, 'src/routes'),
-        '&routes': resolve(__dirname, 'src/routes'),
-        '@styles': resolve(__dirname, 'src/styles'),
-        '&styles': resolve(__dirname, 'src/styles'),
-        '@theme': resolve(__dirname, 'src/theme'),
-        '&theme': resolve(__dirname, 'src/theme'),
       },
     },
 

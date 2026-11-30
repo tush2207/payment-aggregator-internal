@@ -1,4 +1,4 @@
-import React, { Suspense } from 'react';
+import React, { Suspense, useState, useEffect } from 'react';
 import FullScreenLoader from '&src/components/feedback/FullScreenLoader';
 import { user_role } from '&src/constants/PaymentAggregratorConstant';
 import ProtectedLayout from '&src/components/layout/ProtectedLayout';
@@ -12,10 +12,11 @@ import {
   DEFAULT_ROUTES,
   PROTECTED_ROUTES,
   PUBLIC_ERROR_ROUTES,
-} from './routesConfig';
+} from '&src/routes/routesConfig';
 
 const ProtectedRoute = ({ element, allowedRoles, userRole, redirectTo }) => {
-  if (allowedRoles && userRole !== 'ADMIN' && !allowedRoles.includes(userRole)) {
+  const role = userRole || sessionStorage.getItem('role') || localStorage.getItem('role') || 'CO';
+  if (allowedRoles && role !== 'ADMIN' && !allowedRoles.includes(role)) {
     return <Navigate to={redirectTo || APPLICATION_ROUTES_URLS.ACCESS_DENIED} replace />;
   }
   return element || <Navigate to={redirectTo || APPLICATION_ROUTES_URLS.DASHBOARD} replace />;
@@ -69,6 +70,11 @@ const ProtectedRoutes = ({ userRole }) => {
         {renderRoutes(PROTECTED_ROUTES, userRole)}
       </Route>
       {renderRoutes(PUBLIC_ERROR_ROUTES)}
+      {/* If authenticated user visits /login, redirect straight to /dashboard */}
+      <Route
+        path="/login"
+        element={<Navigate to={APPLICATION_ROUTES_URLS.DASHBOARD} replace />}
+      />
       <Route
         path="/"
         element={<Navigate to={APPLICATION_ROUTES_URLS.DASHBOARD} replace />}
@@ -81,14 +87,52 @@ const ProtectedRoutes = ({ userRole }) => {
   );
 };
 
+const checkIsAuthenticated = () => {
+  if (typeof window === 'undefined') return false;
+  return Boolean(
+    getCookie('accessToken') ||
+    sessionStorage.getItem('accessToken') ||
+    localStorage.getItem('accessToken')
+  );
+};
+
+const getEffectiveUserRole = () => {
+  if (typeof window === 'undefined') return 'CO';
+  return (
+    sessionStorage.getItem('role') ||
+    localStorage.getItem('role') ||
+    getCookie('role') ||
+    user_role ||
+    'CO'
+  );
+};
+
 const RoutingProvider = () => {
-  const isAuthenticated = Boolean(getCookie('accessToken'));
+  const [isAuthenticated, setIsAuthenticated] = useState(checkIsAuthenticated);
+  const [activeRole, setActiveRole] = useState(getEffectiveUserRole);
+
+  useEffect(() => {
+    const handleSessionChange = () => {
+      const auth = checkIsAuthenticated();
+      const role = getEffectiveUserRole();
+      setIsAuthenticated(auth);
+      setActiveRole(role);
+    };
+
+    window.addEventListener('user-session-changed', handleSessionChange);
+    window.addEventListener('storage', handleSessionChange);
+
+    return () => {
+      window.removeEventListener('user-session-changed', handleSessionChange);
+      window.removeEventListener('storage', handleSessionChange);
+    };
+  }, []);
 
   return (
     <>
       <NetworkStatusBanner />
       <Suspense fallback={<FullScreenLoader />}>
-        {isAuthenticated ? <ProtectedRoutes userRole={user_role} /> : <PublicRoutes />}
+        {isAuthenticated ? <ProtectedRoutes userRole={activeRole} /> : <PublicRoutes />}
       </Suspense>
     </>
   );

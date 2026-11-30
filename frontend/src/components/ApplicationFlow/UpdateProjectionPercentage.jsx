@@ -27,8 +27,8 @@ import { generateProjectionArray, calculateProjectionDetails, getProjectionsForC
 import { formatNumber } from '&src/utils';
 import { useDispatch } from 'react-redux';
 import { updateApplicationWorkflow } from '&src/store/applicationFlowSlice';
-import ProjectionTableRow from './ProjectionTableRow';
-import AddChannelModal from './AddChannelModal';
+import ProjectionTableRow from '&src/components/ApplicationFlow/ProjectionTableRow';
+import AddChannelModal from '&src/components/ApplicationFlow/AddChannelModal';
 
 const PROJECTION_COLUMNS = [
   { label: '#', width: 45 },

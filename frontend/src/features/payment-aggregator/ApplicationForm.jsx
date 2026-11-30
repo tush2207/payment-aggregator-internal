@@ -8,12 +8,12 @@ import { PAYMENT_PROJECTIONS } from '&src/constants/PaymentAggregratorConstant';
 import useApplicationForm from '&src/hooks/useApplicationForm';
 import { isUserAdmin } from '&src/utils';
 
-import MerchantEntityProfileSection from './MerchantEntityProfileSection';
-import MerchantContactSection from './MerchantContactSection';
-import MerchantIntegrationSection from './MerchantIntegrationSection';
-import MerchantProjectionsSection from './MerchantProjectionsSection';
-import MerchantDocumentsSection from './MerchantDocumentsSection';
-import ApplicationFormActionButtons from './ApplicationFormActionButtons';
+import MerchantEntityProfileSection from '&src/features/payment-aggregator/MerchantEntityProfileSection';
+import MerchantContactSection from '&src/features/payment-aggregator/MerchantContactSection';
+import MerchantIntegrationSection from '&src/features/payment-aggregator/MerchantIntegrationSection';
+import MerchantProjectionsSection from '&src/features/payment-aggregator/MerchantProjectionsSection';
+import MerchantDocumentsSection from '&src/features/payment-aggregator/MerchantDocumentsSection';
+import ApplicationFormActionButtons from '&src/features/payment-aggregator/ApplicationFormActionButtons';
 
 /**
  * Main Customer Application Form Component.
@@ -141,6 +141,7 @@ export const ApplicationForm = ({
             isZO={isZO}
             isCO={isCO}
             approvedByCO={approvedByCO}
+            isAdminViewMode={isAdminViewMode}
           />
 
           {/* Workflow Status Alerts & Action Buttons */}
@@ -159,7 +160,7 @@ export const ApplicationForm = ({
             isRO={isRO}
             isZO={isZO}
             isCO={isCO}
-            isCOViewOnly={isCOViewOnly}
+            isCOViewOnly={isCOViewOnly || isAdminViewMode}
             isExistingApp={isExistingApp}
             resetForm={resetForm}
           />

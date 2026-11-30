@@ -124,7 +124,10 @@ const WaiverForwardDialog = ({
       </DialogTitle>
 
       {/* Dialog Body */}
-      <DialogContent sx={{ p: 3, bgcolor: "#ffffff" }}>
+      <DialogContent sx={{
+        p: 3, mt: 2.5,
+        bgcolor: "#ffffff"
+      }}>
         {/* Aggregator Overview Card */}
         <Paper
           elevation={0}

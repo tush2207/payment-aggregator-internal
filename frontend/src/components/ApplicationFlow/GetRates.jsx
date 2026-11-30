@@ -40,9 +40,9 @@ import {
   getChannelOrder,
   isZeroProjectionChannel,
 } from "&src/utils/calculation";
-import DialogWithHeader from "../Dialog/DialogWithHeader";
-import FullScreenLoader from "../Loaders/FullScreenLoader";
-import useStatusWiseAlert from "../ToastNotifications/useStatusWiseAlert";
+import DialogWithHeader from '&src/components/Dialog/DialogWithHeader';
+import FullScreenLoader from '&src/components/feedback/FullScreenLoader';
+import useStatusWiseAlert from '&src/components/feedback/ToastNotifications/useStatusWiseAlert';
 
 const PRESET_CHANNELS = [
   "Internet banking",
@@ -385,8 +385,8 @@ const GetRates = ({
       >
         {loading && <FullScreenLoader />}
 
-        <Box sx={{ mb: 1.5, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <Typography variant="body2" sx={{ color: "text.secondary", fontSize: "12px" }}>
+        <Box sx={{ mb: 1.5, display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "4px" }}>
+          <Typography variant="body2" sx={{ color: "text.secondary", fontSize: "12px", }}>
             Enter vendor quote rates for each payment channel. Additional modes can be added via <b>"Add More Mode"</b>.
           </Typography>
           <Button

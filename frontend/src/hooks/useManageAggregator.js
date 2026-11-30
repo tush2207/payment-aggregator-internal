@@ -1,5 +1,5 @@
 import { useState, useMemo, useCallback } from 'react';
-import useAggregatorDetails from './useAggregatorDetails';
+import useAggregatorDetails from '&src/hooks/useAggregatorDetails';
 import useStatusWiseAlert from '&src/components/feedback/ToastNotifications/useStatusWiseAlert';
 import manageAggregatorServices from '&src/services/manageAggregator';
 import { isUserAdmin } from '&src/utils';
@@ -194,7 +194,7 @@ export default function useManageAggregator() {
         (item.aggregatorName || '').toLowerCase().includes(q) ||
         (item.contactPersonName || '').toLowerCase().includes(q) ||
         (item.email || '').toLowerCase().includes(q) ||
-        (item.mobileNo || '').includes(q) ||
+        String(item.mobileNo || '').includes(q) ||
         (item.services || '').toLowerCase().includes(q) ||
         String(item.aggregatorId || '').toLowerCase().includes(q);
 

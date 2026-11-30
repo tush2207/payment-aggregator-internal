@@ -1,5 +1,5 @@
 import { MobileDatePicker, MobileDateTimePicker } from '@mui/x-date-pickers';
-import TextFieldLabel from '../Label';
+import TextFieldLabel from '&src/components/Label';
 import dayjs from 'dayjs';
 import { Box } from '@mui/material';
 import { Stack } from '@mui/system';

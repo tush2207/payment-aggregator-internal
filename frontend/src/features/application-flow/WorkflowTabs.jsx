@@ -24,11 +24,11 @@ import applicationServices from "&src/services/applications";
 import { isUserAdmin } from "&src/utils";
 
 // Reusable child components
-import ProjectDetailsTable from "./ProjectDetailsTable";
-import UpdateProjectionPercentage from "./UpdateProjectionPercentage";
-import AggregatorDetails from "./AggregatorQuoteTable";
-import AcceptedQuoteTable from "./AcceptedQuoteTable";
-import POForm from "./POForm";
+import ProjectDetailsTable from '&src/features/application-flow/ProjectDetailsTable';
+import UpdateProjectionPercentage from '&src/features/application-flow/UpdateProjectionPercentage';
+import AggregatorDetails from '&src/features/application-flow/AggregatorQuoteTable';
+import AcceptedQuoteTable from '&src/features/application-flow/AcceptedQuoteTable';
+import POForm from '&src/features/application-flow/POForm';
 import usePOGenerator from "&src/hooks/usePOGenerator";
 
 export default function WorkflowTabs() {

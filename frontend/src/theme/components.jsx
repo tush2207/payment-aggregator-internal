@@ -1,5 +1,5 @@
 import { alpha } from '@mui/material';
-import { GRADIENTS, GOLD, GREY, NAVY, RED } from './palette';
+import { GRADIENTS, GOLD, GREY, NAVY, RED } from '&src/theme/palette';
 
 export const getComponentsOverride = () => ({
     /* ── AppBar ── */

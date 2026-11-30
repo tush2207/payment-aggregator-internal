@@ -1,11 +1,13 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { getCookie } from '&src/utils/cookies';
+import { APPLICATION_ROUTES_URLS } from '&src/routes/routesConfig';
 import {
   Box,
   Button,
   IconButton,
   InputAdornment,
   Typography,
-  Chip,
   Paper,
 } from '@mui/material';
 import {
@@ -18,18 +20,7 @@ import {
 import { papgLogo, loginLeftside } from '&src/assets';
 import { FormField } from '&src/components/form/FormFields';
 import FullScreenLoader from '&src/components/feedback/FullScreenLoader';
-import { DEV_ROLES, IS_DEV, useLogin } from './useLogin';
-
-// ─────────────────────────────────────────────────────────────────────────────
-// ROLE CONFIG & STYLING TOKENS (Matches Bank Unified Portal Standard)
-// ─────────────────────────────────────────────────────────────────────────────
-
-const ROLE_META = {
-  CO: { accent: '#c0392b', label: 'CO', short: 'CO' },
-  RO: { accent: '#1565c0', label: 'RO', short: 'RO' },
-  ZO: { accent: '#2e7d32', label: 'ZO', short: 'ZO' },
-  BO: { accent: '#6a1b9a', label: 'BO', short: 'BO' },
-};
+import { useLogin, DEV_ROLES } from '&src/pages/Login/useLogin';
 
 const FIELD_SX = {
   '& .MuiOutlinedInput-root': {
@@ -55,7 +46,7 @@ const FIELD_SX = {
 };
 
 const LABEL_SX = {
-  color: '#475569',
+  color: '#334155',
   fontWeight: 700,
   mb: 0.4,
   display: 'block',
@@ -64,79 +55,34 @@ const LABEL_SX = {
   textTransform: 'uppercase',
 };
 
-// ─────────────────────────────────────────────────────────────────────────────
-// DEV ROLE SELECTOR
-// ─────────────────────────────────────────────────────────────────────────────
-
-const DevRoleSelector = ({ devRole, setDevRole }) => (
-  <Box
-    sx={{
-      width: '100%',
-      mb: 1.2,
-      p: 0.8,
-      borderRadius: '8px',
-      background: 'rgba(0, 73, 144, 0.04)',
-      border: '1px dashed rgba(0, 73, 144, 0.25)',
-    }}
-  >
-    <Typography
-      variant="caption"
-      sx={{
-        fontWeight: 700,
-        color: '#004990',
-        display: 'block',
-        mb: 0.5,
-        textAlign: 'center',
-        letterSpacing: '0.4px',
-        fontSize: '0.65rem',
-      }}
-    >
-       DEV MODE — SELECT ROLE
-    </Typography>
-
-    <Box sx={{ display: 'flex', gap: 0.5, justifyContent: 'center', flexWrap: 'wrap' }}>
-      {DEV_ROLES.map(({ value, label }) => {
-        const isSel = devRole === value;
-        const meta = ROLE_META[value] || { accent: '#1565c0', label };
-        return (
-          <Chip
-            key={value}
-            label={meta.label}
-            size="small"
-            onClick={() => setDevRole(value)}
-            sx={{
-              fontWeight: 700,
-              fontSize: '0.65rem',
-              height: 22,
-              cursor: 'pointer',
-              bgcolor: isSel ? meta.accent : 'transparent',
-              color: isSel ? '#ffffff' : '#475569',
-              border: `1.5px solid ${isSel ? meta.accent : '#cbd5e1'}`,
-              transition: 'all 0.2s ease',
-              '&:hover': {
-                bgcolor: isSel ? meta.accent : 'rgba(0,0,0,0.05)',
-              },
-            }}
-          />
-        );
-      })}
-    </Box>
-  </Box>
-);
-
-// ─────────────────────────────────────────────────────────────────────────────
-// MAIN LOGIN MODULE — Compact, Proportioned & Responsive (0 Scrollbars)
-// ─────────────────────────────────────────────────────────────────────────────
-
 const LoginModule = () => {
-  const { login, isLoading, formik, devRole, setDevRole } = useLogin();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    const token =
+      getCookie('accessToken') ||
+      sessionStorage.getItem('accessToken') ||
+      localStorage.getItem('accessToken');
+    if (token) {
+      navigate(APPLICATION_ROUTES_URLS.DASHBOARD, { replace: true });
+    }
+  }, [navigate]);
+
+  const {
+    login,
+    isLoading,
+    formik,
+    devRole,
+    handleRoleSelect,
+    isDevOrUat,
+  } = useLogin();
   const [showPassword, setShowPassword] = useState(false);
 
   const { values, errors, touched, handleChange, handleBlur, handleSubmit } = formik;
 
   return (
     <>
-      {isLoading && <FullScreenLoader message="Authenticating credentials..." />}
+      {isLoading && <FullScreenLoader message="Authenticating credentials with employee directory..." />}
 
       {/* Main Fullscreen Viewport — 100vh with Zero Scrollbars */}
       <Box
@@ -149,125 +95,219 @@ const LoginModule = () => {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          background: 'linear-gradient(135deg, #07192d 0%, #0d2847 50%, #153b66 100%)',
-          p: { xs: 1.5, sm: 2 },
+          background:
+            'radial-gradient(circle at 15% 20%, rgba(0, 73, 144, 0.12) 0%, transparent 45%), ' +
+            'radial-gradient(circle at 85% 80%, rgba(205, 32, 38, 0.08) 0%, transparent 45%), ' +
+            'linear-gradient(135deg, #e9eff7 0%, #d8e4f2 50%, #c8d9ed 100%)',
+          p: { xs: 1.5, sm: 2.5, md: 3 },
           boxSizing: 'border-box',
+          position: 'relative',
         }}
       >
-        {/* Seamless Compact Card Container */}
+        {/* Soft Background Ambient Shapes */}
+        <Box
+          sx={{
+            position: 'absolute',
+            top: -60,
+            left: -60,
+            width: 340,
+            height: 340,
+            borderRadius: '50%',
+            background: 'radial-gradient(circle, rgba(0, 73, 144, 0.09) 0%, rgba(0, 73, 144, 0) 70%)',
+            pointerEvents: 'none',
+          }}
+        />
+        <Box
+          sx={{
+            position: 'absolute',
+            bottom: -60,
+            right: -60,
+            width: 340,
+            height: 340,
+            borderRadius: '50%',
+            background: 'radial-gradient(circle, rgba(205, 32, 38, 0.07) 0%, rgba(205, 32, 38, 0) 70%)',
+            pointerEvents: 'none',
+          }}
+        />
+
+        {/* Unified Card Container */}
         <Paper
-          elevation={16}
+          elevation={0}
           sx={{
             width: '100%',
-            maxWidth: 1020,
-            height: { xs: '100%', md: '540px' },
-            maxHeight: '92vh',
-            borderRadius: '20px',
+            maxWidth: { xs: 440, sm: 520, md: 1140, lg: 1200 },
+            height: { xs: 'auto', md: '580px' },
+            maxHeight: { xs: '96vh', md: '92vh' },
+            borderRadius: '24px',
             overflow: 'hidden',
             display: 'flex',
-            boxShadow: '0 20px 50px rgba(0, 0, 0, 0.45)',
+            boxShadow: '0 25px 60px -12px rgba(0, 43, 85, 0.28), 0 8px 24px -8px rgba(0, 0, 0, 0.08)',
+            border: '1px solid rgba(255, 255, 255, 0.85)',
             background: '#ffffff',
+            position: 'relative',
+            zIndex: 1,
           }}
         >
           {/* ════════════════════════════════════════════════════════════
-              LEFT PANEL — Fitted 1:1 Aspect Frame with Zero Gap
+              LEFT PANEL — Full Uncropped Infographic Poster (Steps 1–7)
           ════════════════════════════════════════════════════════════ */}
           <Box
             sx={{
-              flex: { md: '0 0 540px' },
-              width: { md: '540px' },
-              display: { xs: 'none', md: 'block' },
-              position: 'relative',
+              display: { xs: 'none', md: 'flex' },
+              flex: { md: '1.45 1 0', lg: '1.5 1 0' },
+              width: { md: '58%', lg: '60%' },
               height: '100%',
+              position: 'relative',
+              backgroundColor: '#010e24',
+              alignItems: 'center',
+              justifyContent: 'center',
               overflow: 'hidden',
-              background: '#041830',
             }}
           >
             <Box
               component="img"
               src={loginLeftside}
-              alt="Central Bank of India - Payment Aggregator Portal"
+              alt="Central Bank of India - Payment Aggregator Portal Workflow"
               sx={{
                 width: '100%',
                 height: '100%',
-                objectFit: 'cover',
-                objectPosition: 'center center',
+                objectFit: 'contain',
+                objectPosition: 'center',
                 display: 'block',
+                userSelect: 'none',
               }}
             />
           </Box>
 
           {/* ════════════════════════════════════════════════════════════
-              RIGHT PANEL — Login Form Connected Directly to Image
+              RIGHT PANEL — Large PAPG Portal Emblem & Login Form
           ════════════════════════════════════════════════════════════ */}
           <Box
             sx={{
-              flex: 1,
+              flex: { xs: '1 1 100%', md: '1 1 0' },
+              width: { xs: '100%', md: '42%', lg: '40%' },
+              p: { xs: 2.5, sm: 3.5, md: 3, lg: 3.5 },
               display: 'flex',
               flexDirection: 'column',
-              alignItems: 'center',
               justifyContent: 'center',
-              p: { xs: 2.5, sm: 3, md: 3.5 },
-              height: '100%',
+              alignItems: 'center',
+              backgroundColor: '#ffffff',
               boxSizing: 'border-box',
               overflowY: 'auto',
-              background: '#ffffff',
             }}
           >
-            <Box sx={{ width: '100%', maxWidth: 330, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-              {/* Top Official Logo */}
-              <Box sx={{ mb: 1, textAlign: 'center', width: '100%', display: 'flex', justifyContent: 'center' }}>
+            <Box sx={{ maxWidth: 360, width: '100%', mx: 'auto', display: 'flex', flexDirection: 'column' }}>
+              {/* 1. Large Official PAPG Portal Emblem */}
+              <Box sx={{ textAlign: 'center', mb: 1.4, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
                 <Box
                   component="img"
                   src={papgLogo}
                   alt="Central Bank of India - Payment Aggregator Portal"
                   sx={{
-                    height: { xs: 65, sm: 80, md: 85 },
-                    maxHeight: 95,
+                    height: { xs: 90, sm: 110, md: 120, lg: 130 },
+                    maxHeight: 135,
                     width: 'auto',
                     objectFit: 'contain',
+                    filter: 'drop-shadow(0 6px 18px rgba(0, 73, 144, 0.18))',
+                    transition: 'transform 0.25s ease',
+                    '&:hover': {
+                      transform: 'scale(1.02)',
+                    },
                   }}
                 />
-              </Box>
-
-              {/* Title + Accent Stripe */}
-              <Box sx={{ textAlign: 'center', mb: 1.5, width: '100%' }}>
                 <Box
                   sx={{
                     height: 3,
-                    width: 36,
+                    width: 44,
                     mx: 'auto',
-                    mt: 0.2,
+                    mt: 1.0,
                     borderRadius: 2,
                     background: 'linear-gradient(90deg, #c0392b, #e74c3c)',
                   }}
                 />
-                <Typography variant="body2" sx={{ color: '#64748b', fontSize: '0.75rem', mt: 0.6 }}>
-                  {IS_DEV
-                    ? 'Sign in to development environment'
-                    : 'Sign in to access your PAPG operations console'}
+                <Typography variant="body2" sx={{ color: '#475569', fontSize: '0.78rem', mt: 0.6, fontWeight: 600 }}>
+                  Sign in to access your PAPG operations console
                 </Typography>
               </Box>
 
-              {/* Dynamic Mode-Based Component: DEV Selector */}
-              {IS_DEV && (
-                <DevRoleSelector devRole={devRole} setDevRole={setDevRole} />
+              {/* 2. UAT & DEV Quick Role Buttons (CO, ZO, RO, BO) */}
+              {isDevOrUat && (
+                <Box
+                  sx={{
+                    width: '100%',
+                    mb: 1.4,
+                    p: 1.0,
+                    borderRadius: '12px',
+                    background: 'rgba(0, 73, 144, 0.04)',
+                    border: '1px solid rgba(0, 73, 144, 0.15)',
+                  }}
+                >
+                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 0.6, px: 0.4 }}>
+                    <Typography
+                      variant="caption"
+                      sx={{
+                        fontWeight: 800,
+                        color: '#004990',
+                        fontSize: '0.67rem',
+                        letterSpacing: '0.5px',
+                        textTransform: 'uppercase',
+                      }}
+                    >
+                      ⚡ UAT & DEV ROLE SELECTOR
+                    </Typography>
+                    <Typography variant="caption" sx={{ fontSize: '0.62rem', color: '#64748b', fontWeight: 700 }}>
+                      ROLE: {devRole}
+                    </Typography>
+                  </Box>
+
+                  <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 0.8 }}>
+                    {DEV_ROLES.map(({ role, label, pfId, color }) => {
+                      const isSelected = devRole === role;
+                      return (
+                        <Button
+                          key={role}
+                          variant={isSelected ? 'contained' : 'outlined'}
+                          size="small"
+                          onClick={() => handleRoleSelect(role, pfId)}
+                          sx={{
+                            minWidth: 'unset',
+                            height: 30,
+                            fontSize: '0.74rem',
+                            fontWeight: 800,
+                            borderRadius: '8px',
+                            textTransform: 'none',
+                            borderColor: isSelected ? color : '#cbd5e1',
+                            background: isSelected ? `${color} !important` : '#ffffff',
+                            color: isSelected ? '#ffffff !important' : '#334155',
+                            boxShadow: isSelected ? `0 4px 10px ${color}40` : 'none',
+                            '&:hover': {
+                              background: isSelected ? `${color} !important` : `${color}10`,
+                              borderColor: color,
+                            },
+                          }}
+                        >
+                          {label}
+                        </Button>
+                      );
+                    })}
+                  </Box>
+                </Box>
               )}
 
-              {/* Form Inputs */}
+              {/* 3. Form Inputs */}
               <Box
                 component="form"
                 onSubmit={handleSubmit}
-                sx={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 1.4 }}
+                sx={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 1.3 }}
               >
                 {/* Username Input */}
                 <Box>
                   <Typography variant="caption" sx={LABEL_SX}>
-                    {IS_DEV ? 'USERNAME / PF ID' : 'PF ID / USERNAME'}
+                    PF ID / USERNAME
                   </Typography>
                   <FormField
                     name="username"
-                    placeholder={IS_DEV ? 'Enter username or PF ID' : 'Enter your bank PF ID'}
+                    placeholder="Enter your Bank PF ID"
                     fullWidth
                     autoComplete="username"
                     value={values?.username ?? ''}
@@ -278,7 +318,7 @@ const LoginModule = () => {
                     InputProps={{
                       startAdornment: (
                         <InputAdornment position="start">
-                          <PersonOutlineIcon sx={{ color: '#64748b', fontSize: 18 }} />
+                          <PersonOutlineIcon sx={{ color: '#004990', fontSize: 19 }} />
                         </InputAdornment>
                       ),
                     }}
@@ -288,7 +328,7 @@ const LoginModule = () => {
                 {/* Password Input */}
                 <Box>
                   <Typography variant="caption" sx={LABEL_SX}>
-                    {IS_DEV ? 'PASSWORD' : 'DOMAIN / PORTAL PASSWORD'}
+                    PORTAL PASSWORD
                   </Typography>
                   <FormField
                     name="password"
@@ -304,7 +344,7 @@ const LoginModule = () => {
                     InputProps={{
                       startAdornment: (
                         <InputAdornment position="start">
-                          <LockOutlinedIcon sx={{ color: '#64748b', fontSize: 18 }} />
+                          <LockOutlinedIcon sx={{ color: '#004990', fontSize: 19 }} />
                         </InputAdornment>
                       ),
                       endAdornment: (
@@ -313,6 +353,7 @@ const LoginModule = () => {
                             onClick={() => setShowPassword((p) => !p)}
                             edge="end"
                             size="small"
+                            aria-label="toggle password visibility"
                             sx={{ color: '#64748b', '&:hover': { color: '#004990' } }}
                           >
                             {showPassword ? <VisibilityOff fontSize="small" /> : <Visibility fontSize="small" />}
@@ -323,32 +364,54 @@ const LoginModule = () => {
                   />
                 </Box>
 
-                {/* Coral-Red / Brand LOGIN Button */}
+                {/* Bank Brand SIGN IN Button */}
                 <Button
                   type="submit"
                   variant="contained"
+                  color="primary"
                   disabled={isLoading}
                   sx={{
                     mt: 0.4,
-                    height: 42,
+                    height: 44,
                     borderRadius: '10px',
                     fontWeight: 800,
                     fontSize: '0.88rem',
                     letterSpacing: '0.8px',
-                    background: 'linear-gradient(90deg, #ff5733 0%, #e74c3c 100%)',
-                    boxShadow: '0 6px 18px rgba(231, 76, 60, 0.35)',
+                    background: 'linear-gradient(90deg, #003366 0%, #004990 100%) !important',
+                    boxShadow: '0 4px 14px rgba(0, 73, 144, 0.35)',
                     textTransform: 'uppercase',
+                    transition: 'all 0.2s ease',
                     '&:hover': {
-                      background: 'linear-gradient(90deg, #e04826 0%, #c0392b 100%)',
-                      boxShadow: '0 8px 22px rgba(231, 76, 60, 0.45)',
+                      background: 'linear-gradient(90deg, #002244 0%, #003366 100%) !important',
+                      boxShadow: '0 6px 20px rgba(0, 73, 144, 0.45)',
+                      transform: 'translateY(-1px)',
                     },
                   }}
                 >
-                  {IS_DEV ? 'DEV SIGN IN' : 'SIGN IN'}
+                  {isLoading
+                    ? 'SIGNING IN...'
+                    : isDevOrUat
+                    ? `SIGN IN AS ${devRole}`
+                    : 'SIGN IN'}
                 </Button>
               </Box>
 
-              {/* Footer Copyright */}
+              {/* 4. Security Footnote */}
+              <Box
+                sx={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 0.5,
+                  mt: 1.4,
+                }}
+              >
+                <Typography sx={{ fontSize: '0.66rem', color: '#64748b', fontWeight: 600 }}>
+                  🔒 256-Bit SSL Encrypted Banking Gateway
+                </Typography>
+              </Box>
+
+              {/* 5. Footer Copyright */}
               <Typography
                 variant="caption"
                 sx={{
@@ -356,17 +419,15 @@ const LoginModule = () => {
                   textAlign: 'center',
                   fontSize: '0.64rem',
                   lineHeight: 1.4,
-                  mt: 1.8,
-                  pt: 1.2,
+                  mt: 1.0,
+                  pt: 0.8,
                   borderTop: '1px solid #f1f5f9',
                   width: '100%',
                 }}
               >
                 © {new Date().getFullYear()} Central Bank of India.
                 <br />
-                {IS_DEV
-                  ? 'Development Simulation Mode'
-                  : 'All rights reserved. Authorised banking personnel only.'}
+                All rights reserved. Authorised banking personnel only.
               </Typography>
             </Box>
           </Box>

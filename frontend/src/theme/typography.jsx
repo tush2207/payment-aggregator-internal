@@ -1,4 +1,4 @@
-import { NAVY } from './palette';
+import { NAVY } from '&src/theme/palette';
 
 export const typography = {
     fontFamily: '"Work Sans", "Segoe UI", sans-serif',

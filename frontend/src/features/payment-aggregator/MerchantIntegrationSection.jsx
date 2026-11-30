@@ -2,7 +2,7 @@ import React from 'react';
 import { Grid } from '@mui/material';
 import { LanguageRounded } from '@mui/icons-material';
 import { FormField } from '&src/components/form/FormFields';
-import { FormSectionHeader } from './FormSectionHeader';
+import { FormSectionHeader } from '&src/features/payment-aggregator/FormSectionHeader';
 
 /**
  * Section 3: Web Portal & Technical Integration

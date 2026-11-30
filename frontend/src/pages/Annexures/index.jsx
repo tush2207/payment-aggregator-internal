@@ -37,6 +37,7 @@ import {
 import DialogWithHeader from '&src/components/Dialog/DialogWithHeader';
 import SectionHeader from '&src/components/Headers/SectionHeader';
 import useStatusWiseAlert from '&src/components/feedback/ToastNotifications/useStatusWiseAlert';
+import { isUserAdmin } from "&src/utils/auth";
 import axios from 'axios';
 
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
@@ -93,7 +94,7 @@ export default function AnnexuresPage() {
 
   const userRole = (sessionStorage.getItem('role') || 'BO').toUpperCase();
   const currentUserId = String(sessionStorage.getItem('userId') || '');
-  const canManage = userRole === 'CO' || userRole === 'ADMIN' || currentUserId === '139822';
+  const canManage = userRole === 'CO' || userRole === 'ADMIN' || isUserAdmin();
 
   const fetchAnnexures = async () => {
     setLoading(true);
@@ -338,23 +339,7 @@ export default function AnnexuresPage() {
 
   // Header Actions matching Dashboard styling
   const headerActions = useMemo(() => {
-    const actions = [
-      {
-        label: exportingAll ? 'Exporting...' : 'Export All',
-        startIcon: exportingAll ? <CircularProgress size={16} color="inherit" /> : <FileDownloadRounded />,
-        variant: 'outlined',
-        color: 'primary',
-        onClick: handleExportAll,
-        disabled: exportingAll,
-        sx: {
-          fontWeight: 700,
-          borderRadius: '8px',
-          px: 2.2,
-          py: 0.9,
-          boxShadow: '0 2px 8px rgba(155, 10, 46, 0.25)',
-        },
-      },
-    ];
+    const actions = [];
 
     if (canManage) {
       actions.push({
@@ -376,6 +361,22 @@ export default function AnnexuresPage() {
         },
       });
     }
+
+    actions.push({
+      label: exportingAll ? 'Exporting...' : 'Export All',
+      startIcon: exportingAll ? <CircularProgress size={16} color="inherit" /> : <FileDownloadRounded />,
+      variant: 'outlined',
+      color: 'primary',
+      onClick: handleExportAll,
+      disabled: exportingAll,
+      sx: {
+        fontWeight: 700,
+        borderRadius: '8px',
+        px: 2.2,
+        py: 0.9,
+        boxShadow: '0 2px 8px rgba(155, 10, 46, 0.25)',
+      },
+    });
 
     return actions;
   }, [canManage, exportingAll]);

@@ -1,5 +1,5 @@
-import ApiUrls from "./apiUrls";
-import { deleteMethod, getMethod, postMethod } from "./axiosConfig";
+import ApiUrls from '&src/services/apiUrls';
+import { deleteMethod, getMethod, postMethod } from '&src/services/axiosConfig';
 
 const aggregatorProjections = {
   getAllProjections: async (applicationId, aggregatorId, config) => {

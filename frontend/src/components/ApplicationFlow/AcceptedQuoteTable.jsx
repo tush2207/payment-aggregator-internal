@@ -15,6 +15,7 @@ import { PERCENTAGE, formatNumber } from "&src/utils";
 import { calculateTotals, getProjectionsForCustomer, getChannelOrder } from "&src/utils/calculation";
 import { Download, InfoOutlined, Visibility, VisibilityOff } from "@mui/icons-material";
 import { fetchApplicationDetails, closeWorkflowDialog } from "&src/store/applicationFlowSlice";
+import { isUserAdmin } from "&src/utils/auth";
 import {
   Box,
   Button,
@@ -237,6 +238,18 @@ export const AcceptedQuoteTable = ({
     Boolean(currentApp?.reasonOfRejection) ||
     Boolean(currentApp?.rejectedDate);
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
+
+  useEffect(() => {
+    if (currentApp?.customerAcceptanceFile !== undefined) {
+      setCustomerAcceptanceFile(currentApp.customerAcceptanceFile);
+    }
+    if (currentApp?.rhRecommendationFile !== undefined) {
+      setRhRecommendationFile(currentApp.rhRecommendationFile);
+    }
+    if (currentApp?.customerAcceptanceRequired !== undefined) {
+      setIsWaived(currentApp.customerAcceptanceRequired === false);
+    }
+  }, [currentApp?.customerAcceptanceFile, currentApp?.rhRecommendationFile, currentApp?.customerAcceptanceRequired]);
   const [showQuotation, setShowQuotation] = useState(true);
   const [quoteDetails, setQuoteDetails] = useState([]);
   const [accepted, setAccepted] = useState(false);
@@ -396,7 +409,10 @@ export const AcceptedQuoteTable = ({
 
     if (!accepted) return errorNotification("Please accept before proceeding");
 
-    if (currentApp?.approvedByROId && currentApp?.approvedByROId !== user_Id && !isAdmin) {
+    const currentUserId = pfId || userDetails?.employeeId || sessionStorage.getItem('userId') || user_Id;
+    const isAdminUser = isUserAdmin(userDetails) || isAdmin;
+
+    if (currentApp?.approvedByROId && currentApp?.approvedByROId !== currentUserId && !isAdminUser) {
       return errorNotification("You are not the authorised person to approve this quotation.");
     }
 
@@ -405,7 +421,7 @@ export const AcceptedQuoteTable = ({
       customerAcceptanceRequired: !isWaived,
       reasonOfRejection: "",
       status: "quoteaccepted",
-      approvedByQuoteId: user_Id,
+      approvedByQuoteId: currentUserId,
       customerAcceptanceFile: customerAcceptanceFile || null,
       rhRecommendationFile: rhRecommendationFile || null
     });
@@ -727,7 +743,7 @@ export const AcceptedQuoteTable = ({
             <Grid container spacing={3}>
               <Grid item xs={12} md={6}>
                 <FileUploadOrView
-                  appId={currentApp?.customerAcceptanceFile}
+                  appId={effectiveAppId}
                   canUpload={false}
                   name="customerAcceptanceFile"
                   label={
@@ -742,7 +758,7 @@ export const AcceptedQuoteTable = ({
               </Grid>
               <Grid item xs={12} md={6}>
                 <FileUploadOrView
-                  appId={currentApp?.rhRecommendationFile}
+                  appId={effectiveAppId}
                   canUpload={false}
                   name="rhRecommendationFile"
                   label="RH Recommendation"
@@ -803,8 +819,8 @@ export const AcceptedQuoteTable = ({
             <Grid container spacing={2} mb={1}>
               <Grid item xs={12} md={6}>
                 <FileUploadOrView
-                  appId={currentApp?.customerAcceptanceFile}
-                  canUpload={isRO || isAdmin}
+                  appId={effectiveAppId}
+                  canUpload={!isViewOnly}
                   name="customerAcceptanceFile"
                   label={isWaived ? "Customer Acceptance (Optional)" : "Customer Acceptance"}
                   value={customerAcceptanceFile || currentApp?.customerAcceptanceFile}
@@ -815,8 +831,8 @@ export const AcceptedQuoteTable = ({
               </Grid>
               <Grid item xs={12} md={6}>
                 <FileUploadOrView
-                  appId={currentApp?.rhRecommendationFile}
-                  canUpload={isRO || isAdmin}
+                  appId={effectiveAppId}
+                  canUpload={!isViewOnly}
                   name="rhRecommendationFile"
                   label="RH Recommendation"
                   value={rhRecommendationFile || currentApp?.rhRecommendationFile}

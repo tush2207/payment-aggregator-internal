@@ -24,9 +24,9 @@ import { CommonAppTable, CommonTableHeader, CommonTableEmptyState } from '&src/c
 import { CommonTableFilterSection } from '&src/components/Filters';
 import { useApplicationFlowTable } from '&src/hooks/useApplicationFlowTable';
 import { openWorkflowDialog } from '&src/store/applicationFlowSlice';
-import ApplicationFlowRow from './ApplicationFlowRow';
-import ApplicationFlowRejectDialog from './ApplicationFlowRejectDialog';
-import ApplicationQueryModal from './ApplicationQueryModal';
+import ApplicationFlowRow from '&src/features/application-flow/ApplicationFlowRow';
+import ApplicationFlowRejectDialog from '&src/features/application-flow/ApplicationFlowRejectDialog';
+import ApplicationQueryModal from '&src/features/application-flow/ApplicationQueryModal';
 
 const TABLE_COLUMNS = [
   { label: '#', width: 45 },

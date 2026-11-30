@@ -7,15 +7,15 @@ class User(Base):
     __tablename__ = 'users'
     id = Column(Integer, Sequence('user_id_seq'), primary_key=True)
     username = Column(String(255), unique=True)
-    hashedPassword = Column(String(255))
+    hashed_password = Column('hashed_password', String(255), nullable=True)
 
     @property
-    def hashed_password(self):
-        return self.hashedPassword
+    def hashedPassword(self):
+        return self.hashed_password
 
-    @hashed_password.setter
-    def hashed_password(self, value):
-        self.hashedPassword = value
+    @hashedPassword.setter
+    def hashedPassword(self, value):
+        self.hashed_password = value
 
 class PaymentAggregatorInDB(Base):
     __tablename__ = 'payment_aggregators'
@@ -257,6 +257,153 @@ class HelpDesk(Base):
     changedFields = Column(Text, nullable=True) # JSON of fields modified or clarifications made
     targetOffice = Column(String(50), default="BO", nullable=True) # 'BO', 'RO', 'ZO', 'CO'
     queryType = Column(String(100), default="APPLICATION_QUERY", nullable=True)
+
+class EmployeeInDB(Base):
+    """
+    Standard Employee Model for Central Bank of India staff directory.
+    Stores complete staff profile and role attributes.
+    Supports MySQL, Oracle, and SQLite databases.
+    """
+    __tablename__ = "employees"
+
+    id = Column("employee_id", Integer, primary_key=True)
+    name = Column("name", String(255), nullable=False)
+    email = Column("email", String(255), nullable=True)
+    phone = Column("mobile_no", String(50), nullable=True)
+    designation = Column("designation", String(255), nullable=True)
+    grade = Column("grade", String(50), nullable=True)
+    department = Column("department", String(255), nullable=True)
+    dept_cd = Column("dept_cd", String(50), nullable=True)
+    location_type = Column("location_type", String(20), default="BO", nullable=False)
+    branch_id = Column("branch_id", Integer, nullable=True)
+    branch_name = Column("branch_name", String(255), nullable=True)
+    region_id = Column("region_id", Integer, nullable=True)
+    region_name = Column("region_name", String(255), nullable=True)
+    zone_id = Column("zone_id", Integer, nullable=True)
+    zone_name = Column("zone_name", String(255), nullable=True)
+    is_active = Column("is_active", String(5), default="Y", nullable=False)
+    password_hash = Column("password_hash", String(255), nullable=True)
+
+    @property
+    def EmployeeId(self):
+        return self.id
+
+    @EmployeeId.setter
+    def EmployeeId(self, val):
+        self.id = val
+
+    @property
+    def Name(self):
+        return self.name
+
+    @Name.setter
+    def Name(self, val):
+        self.name = val
+
+    @property
+    def LocationType(self):
+        return self.location_type
+
+    @LocationType.setter
+    def LocationType(self, val):
+        self.location_type = val
+
+    @property
+    def Locationid(self):
+        return self.branch_id
+
+    @Locationid.setter
+    def Locationid(self, val):
+        self.branch_id = val
+
+    @property
+    def Branch_Name(self):
+        return self.branch_name
+
+    @Branch_Name.setter
+    def Branch_Name(self, val):
+        self.branch_name = val
+
+    @property
+    def RegionId(self):
+        return self.region_id
+
+    @RegionId.setter
+    def RegionId(self, val):
+        self.region_id = val
+
+    @property
+    def Region_Name(self):
+        return self.region_name
+
+    @Region_Name.setter
+    def Region_Name(self, val):
+        self.region_name = val
+
+    @property
+    def ZoneId(self):
+        return self.zone_id
+
+    @ZoneId.setter
+    def ZoneId(self, val):
+        self.zone_id = val
+
+    @property
+    def Zone_Name(self):
+        return self.zone_name
+
+    @Zone_Name.setter
+    def Zone_Name(self, val):
+        self.zone_name = val
+
+    @property
+    def email_addr(self):
+        return self.email
+
+    @email_addr.setter
+    def email_addr(self, val):
+        self.email = val
+
+    @property
+    def deptDescription(self):
+        return self.department
+
+    @deptDescription.setter
+    def deptDescription(self, val):
+        self.department = val
+
+    @property
+    def deptCd(self):
+        return self.dept_cd
+
+    @deptCd.setter
+    def deptCd(self, val):
+        self.dept_cd = val
+
+    @property
+    def Designation(self):
+        return self.designation
+
+    @Designation.setter
+    def Designation(self, val):
+        self.designation = val
+
+    @property
+    def GRADE(self):
+        return self.grade
+
+    @GRADE.setter
+    def GRADE(self, val):
+        self.grade = val
+
+    @property
+    def Active(self):
+        return self.is_active
+
+    @Active.setter
+    def Active(self, val):
+        self.is_active = val
+
 
 class VEmployeeAllDetailsInDB(MSSQLBase):
     __tablename__ = "VEmployeeAllDetails"

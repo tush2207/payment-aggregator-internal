@@ -1,9 +1,9 @@
 import { ThemeProvider as MuiThemeProvider, createTheme } from '@mui/material/styles';
-import palette, { GRADIENTS, GOLD, NAVY, RED } from './palette';
-import typography from './typography';
-import shadows from './shadows';
-import getComponentsOverride from './components';
-import { CBI_THEME } from './cbiTableTheme';
+import palette, { GRADIENTS, GOLD, NAVY, RED } from '&src/theme/palette';
+import typography from '&src/theme/typography';
+import shadows from '&src/theme/shadows';
+import getComponentsOverride from '&src/theme/components';
+import { CBI_THEME } from '&src/theme/cbiTableTheme';
 
 export default function ThemeProvider({ children }) {
     const theme = createTheme({

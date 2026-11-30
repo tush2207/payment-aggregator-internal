@@ -38,6 +38,12 @@ export const ApplicationFormActionButtons = ({
   const zoApproved = Boolean(updateDetails?.isReviewByZO);
   const coApproved = Boolean(updateDetails?.isReviewByCO);
 
+  const canROAct = isRO && !roApproved;
+  const canZOAct = isZO && roApproved && !zoApproved;
+  const canCOAct = isCO && roApproved && !coApproved;
+  const canReviewAction = isExistingApp && !coApproved && !isRejected && (canROAct || canZOAct || canCOAct);
+  const showActionControls = !isCOViewOnly && (!isExistingApp || canReviewAction);
+
   return (
     <>
       {/* ── Status Alerts ── */}
@@ -81,6 +87,10 @@ export const ApplicationFormActionButtons = ({
                 <Alert severity="success" sx={{ mb: 1, fontWeight: 600 }}>
                   Application has been reviewed and recommended by Zonal Office (ZO).
                 </Alert>
+              ) : !roApproved ? (
+                <Alert severity="info" sx={{ mb: 1, fontWeight: 600 }}>
+                  Pending Regional Office (RO) review and recommendation before Zonal Office action.
+                </Alert>
               ) : (
                 <Alert severity="info" sx={{ mb: 1, fontWeight: 600 }}>
                   Please review the application and compliance documents to proceed with recommendation or rejection.
@@ -94,6 +104,10 @@ export const ApplicationFormActionButtons = ({
               {coApproved ? (
                 <Alert severity="success" sx={{ mb: 1, fontWeight: 600 }}>
                   Application has been sanctioned and approved by Central Office (CO).
+                </Alert>
+              ) : !roApproved ? (
+                <Alert severity="info" sx={{ mb: 1, fontWeight: 600 }}>
+                  Pending Regional Office (RO) review and recommendation before Central Office sanction.
                 </Alert>
               ) : (
                 <Alert severity="info" sx={{ mb: 1, fontWeight: 600 }}>
@@ -114,7 +128,7 @@ export const ApplicationFormActionButtons = ({
       )}
 
       {/* ── Consent Checkbox & Action Buttons ── */}
-      {!isCOViewOnly && (!isExistingApp || (!coApproved && !isRejected && (isRO || isZO || isCO))) && (
+      {showActionControls && (
         <>
           <Grid item xs={12}>
             <FormControlLabel

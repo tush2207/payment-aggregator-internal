@@ -42,8 +42,8 @@ import EndAlignedCell from "&src/components/table/common/EndAlignedCell";
 import FullScreenLoader from "&src/components/feedback/FullScreenLoader";
 import NoData from "&src/components/feedback/NoData";
 import useStatusWiseAlert from "&src/components/feedback/ToastNotifications/useStatusWiseAlert";
-import GetRates from "./GetRates";
-import POForm from "./POForm";
+import GetRates from '&src/components/ApplicationFlow/GetRates';
+import POForm from '&src/components/ApplicationFlow/POForm';
 import { useDispatch } from "react-redux";
 import { fetchApplicationDetails } from "&src/store/applicationFlowSlice";
 const QuoteTable = ({

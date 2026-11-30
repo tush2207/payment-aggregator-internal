@@ -1,4 +1,6 @@
-import React from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { useSelector } from 'react-redux';
+import { selectUserRole } from '&src/store/applicationFlowSlice';
 import {
   Box,
   Drawer,
@@ -25,7 +27,7 @@ import {
   BugReportRounded,
 } from '@mui/icons-material';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { user_role, ROLE_NAV_ACCESS } from '&src/constants/PaymentAggregratorConstant';
+import { ROLE_NAV_ACCESS } from '&src/constants/PaymentAggregratorConstant';
 import { APPLICATION_ROUTES_URLS } from '&src/routes/routesConfig';
 
 export const SIDEBAR_WIDTH = 260;
@@ -33,22 +35,54 @@ export const COLLAPSED_WIDTH = 76;
 
 const Sidebar = ({ open }) => {
   const theme = useTheme();
-  const RED = theme.palette.secondary.main || '#CE0F3E';
-  const BLUE = theme.palette.primary.main || '#176FC1';
+  const RED = theme.palette.secondary?.main || '#CE0F3E';
+  const BLUE = theme.palette.primary?.main || '#176FC1';
   const location = useLocation();
   const navigate = useNavigate();
-  const role = user_role || 'CO';
 
-  const isExpanded = open;
+  // 1. Reactive role tracking from Redux store & browser session
+  const reduxRole = useSelector(selectUserRole);
 
-  const userDetails = React.useMemo(() => {
+  const [sessionRole, setSessionRole] = useState(() => {
+    return sessionStorage.getItem('role') || localStorage.getItem('role') || 'CO';
+  });
+
+  const [userDetails, setUserDetails] = useState(() => {
     try {
-      const stored = sessionStorage.getItem('userDetails');
+      const stored = sessionStorage.getItem('userDetails') || localStorage.getItem('userDetails');
       return stored ? JSON.parse(stored) : {};
     } catch {
       return {};
     }
+  });
+
+  // Re-sync instantly when session, token, or role changes (login, logout, switcher)
+  useEffect(() => {
+    const handleSessionChange = () => {
+      try {
+        const stored = sessionStorage.getItem('userDetails') || localStorage.getItem('userDetails');
+        if (stored) {
+          setUserDetails(JSON.parse(stored));
+        } else {
+          setUserDetails({});
+        }
+      } catch (e) {
+        console.debug('Sidebar session parse error:', e);
+      }
+      const newRole = sessionStorage.getItem('role') || localStorage.getItem('role') || 'CO';
+      setSessionRole(newRole);
+    };
+
+    window.addEventListener('user-session-changed', handleSessionChange);
+    window.addEventListener('storage', handleSessionChange);
+    return () => {
+      window.removeEventListener('user-session-changed', handleSessionChange);
+      window.removeEventListener('storage', handleSessionChange);
+    };
   }, []);
+
+  const role = (reduxRole || sessionRole || userDetails?.role || 'CO').toUpperCase();
+  const isExpanded = open;
 
   // Robust location field resolution supporting all API/DB key formats
   const zoneName =
@@ -80,7 +114,7 @@ const Sidebar = ({ open }) => {
     import.meta.env.VITE_DEV_MODE === 'true' ||
     (import.meta.env.DEV && import.meta.env.VITE_DEV_MODE !== 'false');
 
-  // Retrieve navigation items based on current role from constants
+  // Retrieve navigation items based on current active role from constants
   const baseItems =
     ROLE_NAV_ACCESS[role] ||
     ROLE_NAV_ACCESS.CO || [
@@ -94,12 +128,12 @@ const Sidebar = ({ open }) => {
     ...baseItems,
     ...(IS_DEV
       ? [
-          {
-            label: 'QA & TDD Lab',
-            icon: <BugReportRounded />,
-            path: APPLICATION_ROUTES_URLS.QA_DASHBOARD,
-          },
-        ]
+        {
+          label: 'QA & TDD Lab',
+          icon: <BugReportRounded />,
+          path: APPLICATION_ROUTES_URLS.QA_DASHBOARD,
+        },
+      ]
       : []),
   ];
 
@@ -187,15 +221,15 @@ const Sidebar = ({ open }) => {
                     // Left accent bar when active
                     '&::before': isActive
                       ? {
-                          content: '""',
-                          position: 'absolute',
-                          left: 0,
-                          top: '12%',
-                          bottom: '12%',
-                          width: '4px',
-                          background: RED,
-                          borderRadius: '0 4px 4px 0',
-                        }
+                        content: '""',
+                        position: 'absolute',
+                        left: 0,
+                        top: '12%',
+                        bottom: '12%',
+                        width: '4px',
+                        background: RED,
+                        borderRadius: '0 4px 4px 0',
+                      }
                       : {},
                   }}
                 >

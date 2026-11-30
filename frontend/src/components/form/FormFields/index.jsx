@@ -10,7 +10,7 @@ import {
 } from '@mui/material';
 import { useEffect, useState } from 'react';
 import PropTypes from 'prop-types';
-import TextFieldLabel from '@components/Label';
+import TextFieldLabel from '&src/components/Label';
 import { numberInputWithoutArrowsSX } from '&src/utils';
 import { Box } from '@mui/system';
 
@@ -447,3 +447,4 @@ export const ChipInput = ({ label = "Add Service", value = [], placeholder = "En
   );
 };
 
+export default FormField;

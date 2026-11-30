@@ -7,9 +7,14 @@ import {
   Typography,
   Paper,
   Stack,
-  Tooltip
+  Tooltip,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  CircularProgress
 } from "@mui/material";
-import TextFieldLabel from "../Label";
+import TextFieldLabel from '&src/components/Label';
 import {
   Delete,
   Replay,
@@ -18,12 +23,15 @@ import {
   InsertDriveFile as FileIcon,
   CheckCircle,
   InfoOutlined,
-  CloudUploadRounded
+  CloudUploadRounded,
+  Visibility,
+  OpenInNew,
+  Close
 } from "@mui/icons-material";
 import { isBO, isRO, isZO } from "&src/constants/PaymentAggregratorConstant";
 import applicationServices from "&src/services/applications";
-import FullScreenLoader from "../Loaders/FullScreenLoader";
-import useStatusWiseAlert from "../ToastNotifications/useStatusWiseAlert";
+import FullScreenLoader from '&src/components/feedback/FullScreenLoader';
+import useStatusWiseAlert from "&src/components/feedback/ToastNotifications/useStatusWiseAlert";
 
 const FileUploadOrView = ({
   appId,
@@ -51,6 +59,9 @@ const FileUploadOrView = ({
   const [uploadedFileId, setUploadedFileId] = useState(null);
   const [alreadyUploadedFile, setAlreadyUploadedFile] = useState(null);
   const [uploading, setUploading] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState(null);
 
   useEffect(() => {
     if (formClosed) {
@@ -63,11 +74,12 @@ const FileUploadOrView = ({
   }, [value]);
 
   const canCurrentUserManage = () => {
-    const currentRole = sessionStorage.getItem('role') || 'CO';
-    if (currentRole === 'CO' || currentRole === 'ADMIN') return true;
-    if (currentRole === 'BO' && allowBRFiles.includes(name)) return true;
-    if (currentRole === 'RO' && allowROFiles.includes(name)) return true;
-    if (currentRole === 'ZO' && allowZOFiles.includes(name)) return true;
+    const rawRole = (sessionStorage.getItem('role') || 'CO').toUpperCase().trim();
+    if (rawRole === 'CO' || rawRole === 'ADMIN') return true;
+    if (rawRole === 'BO' && allowBRFiles.includes(name)) return true;
+    if (rawRole === 'RO' && allowROFiles.includes(name)) return true;
+    if (rawRole === 'ZO' && allowZOFiles.includes(name)) return true;
+    if (direct && canUpload) return true;
     return false;
   };
 
@@ -194,6 +206,49 @@ const FileUploadOrView = ({
     }
   };
 
+  //  Preview / View Document
+  const handleView = async (fileId) => {
+    const targetId = fileId || uploadedFileId || alreadyUploadedFile;
+    if (!targetId) return errorNotification("File not available to view");
+
+    setPreviewOpen(true);
+    setPreviewLoading(true);
+
+    try {
+      const res = await applicationServices.downloadFile(targetId, {
+        responseType: "blob",
+      });
+      const blob = res?.data;
+      if (!blob) throw new Error("Invalid file data");
+
+      const pdfBlob = new Blob([blob], { type: "application/pdf" });
+      const blobUrl = window.URL.createObjectURL(pdfBlob);
+      setPreviewUrl(blobUrl);
+    } catch (err) {
+      console.error("View failed:", err);
+      errorNotification(`Unable to preview ${label}. Please try downloading.`);
+      setPreviewOpen(false);
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
+
+  const handleClosePreview = () => {
+    setPreviewOpen(false);
+    if (previewUrl) {
+      setTimeout(() => {
+        window.URL.revokeObjectURL(previewUrl);
+        setPreviewUrl(null);
+      }, 500);
+    }
+  };
+
+  const handleOpenInNewTab = () => {
+    if (previewUrl) {
+      window.open(previewUrl, "_blank");
+    }
+  };
+
   const activeFileId = uploadedFileId || alreadyUploadedFile;
 
   return (
@@ -258,30 +313,56 @@ const FileUploadOrView = ({
                 </Box>
               </Box>
 
-              <Button
-                size="small"
-                variant="contained"
-                startIcon={<Download sx={{ fontSize: 16 }} />}
-                onClick={() => handleDownload(activeFileId)}
-                sx={{
-                  textTransform: "none",
-                  fontWeight: 600,
-                  fontSize: "0.78rem",
-                  py: 0.55,
-                  px: 1.8,
-                  borderRadius: "6px",
-                  background: "linear-gradient(135deg, #0E4F8D 0%, #176FC1 100%)",
-                  color: "#ffffff",
-                  boxShadow: "none",
-                  flexShrink: 0,
-                  "&:hover": {
-                    background: "linear-gradient(135deg, #0a3d6f 0%, #0E4F8D 100%)",
-                    boxShadow: "0 2px 4px rgba(14, 79, 141, 0.2)"
-                  }
-                }}
-              >
-                Download
-              </Button>
+              <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexShrink: 0 }}>
+                <Button
+                  size="small"
+                  variant="contained"
+                  startIcon={<Visibility sx={{ fontSize: 16 }} />}
+                  onClick={() => handleView(activeFileId)}
+                  sx={{
+                    textTransform: "none",
+                    fontWeight: 600,
+                    fontSize: "0.78rem",
+                    py: 0.55,
+                    px: 1.6,
+                    borderRadius: "6px",
+                    background: "linear-gradient(135deg, #0E4F8D 0%, #176FC1 100%)",
+                    color: "#ffffff",
+                    boxShadow: "none",
+                    flexShrink: 0,
+                    "&:hover": {
+                      background: "linear-gradient(135deg, #0a3d6f 0%, #0E4F8D 100%)",
+                      boxShadow: "0 2px 4px rgba(14, 79, 141, 0.2)"
+                    }
+                  }}
+                >
+                  View
+                </Button>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  startIcon={<Download sx={{ fontSize: 16 }} />}
+                  onClick={() => handleDownload(activeFileId)}
+                  sx={{
+                    textTransform: "none",
+                    fontWeight: 600,
+                    fontSize: "0.78rem",
+                    py: 0.55,
+                    px: 1.6,
+                    borderRadius: "6px",
+                    borderColor: "#0E4F8D",
+                    color: "#0E4F8D",
+                    boxShadow: "none",
+                    flexShrink: 0,
+                    "&:hover": {
+                      borderColor: "#0a3d6f",
+                      bgcolor: "#eff6ff"
+                    }
+                  }}
+                >
+                  Download
+                </Button>
+              </Box>
             </Paper>
           ) : (
             <Box
@@ -337,6 +418,29 @@ const FileUploadOrView = ({
               </Box>
 
               <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexShrink: 0 }}>
+                <Button
+                  size="small"
+                  variant="contained"
+                  startIcon={<Visibility sx={{ fontSize: 15 }} />}
+                  onClick={() => handleView(activeFileId)}
+                  sx={{
+                    textTransform: "none",
+                    fontWeight: 600,
+                    fontSize: "0.78rem",
+                    py: 0.4,
+                    px: 1.4,
+                    borderRadius: "6px",
+                    background: "linear-gradient(135deg, #0E4F8D 0%, #176FC1 100%)",
+                    color: "#ffffff",
+                    boxShadow: "none",
+                    "&:hover": {
+                      background: "linear-gradient(135deg, #0a3d6f 0%, #0E4F8D 100%)"
+                    }
+                  }}
+                >
+                  View
+                </Button>
+
                 <Button
                   size="small"
                   variant="outlined"
@@ -588,6 +692,144 @@ const FileUploadOrView = ({
           {helperText[name]}
         </Typography>
       )}
+
+      {/* ── DOCUMENT PREVIEW MODAL ── */}
+      <Dialog
+        open={previewOpen}
+        onClose={handleClosePreview}
+        maxWidth="md"
+        fullWidth
+        PaperProps={{
+          sx: {
+            borderRadius: "14px",
+            overflow: "hidden",
+            boxShadow: "0 20px 40px rgba(0,0,0,0.25)"
+          }
+        }}
+      >
+        <DialogTitle
+          sx={{
+            py: 1.5,
+            px: 2.5,
+            background: "linear-gradient(90deg, #176FC1 0%, #135FA6 50%, #0E4F8D 100%)",
+            color: "#ffffff",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between"
+          }}
+        >
+          <Box display="flex" alignItems="center" gap={1.2}>
+            <Visibility sx={{ fontSize: 22, color: "#ffffff" }} />
+            <Box>
+              <Typography variant="subtitle1" fontWeight={700} color="#ffffff" lineHeight={1.2}>
+                {label} &bull; Document Preview
+              </Typography>
+              <Typography variant="caption" sx={{ color: "rgba(255,255,255,0.85)", fontSize: "11px" }}>
+                File #{activeFileId} (PDF)
+              </Typography>
+            </Box>
+          </Box>
+          <Box display="flex" alignItems="center" gap={1}>
+            <Tooltip title="Open in new window / tab" arrow>
+              <IconButton
+                size="small"
+                onClick={handleOpenInNewTab}
+                disabled={!previewUrl}
+                sx={{
+                  color: "#ffffff",
+                  bgcolor: "rgba(255, 255, 255, 0.15)",
+                  "&:hover": { bgcolor: "rgba(255, 255, 255, 0.3)" }
+                }}
+              >
+                <OpenInNew sx={{ fontSize: 18 }} />
+              </IconButton>
+            </Tooltip>
+            <Tooltip title="Download document" arrow>
+              <IconButton
+                size="small"
+                onClick={() => handleDownload(activeFileId)}
+                sx={{
+                  color: "#ffffff",
+                  bgcolor: "rgba(255, 255, 255, 0.15)",
+                  "&:hover": { bgcolor: "rgba(255, 255, 255, 0.3)" }
+                }}
+              >
+                <Download sx={{ fontSize: 18 }} />
+              </IconButton>
+            </Tooltip>
+            <IconButton
+              size="small"
+              onClick={handleClosePreview}
+              sx={{
+                color: "#ffffff",
+                bgcolor: "rgba(255, 255, 255, 0.15)",
+                "&:hover": { bgcolor: "rgba(255, 255, 255, 0.3)" }
+              }}
+            >
+              <Close sx={{ fontSize: 18 }} />
+            </IconButton>
+          </Box>
+        </DialogTitle>
+        <DialogContent
+          dividers
+          sx={{
+            p: 0,
+            height: "72vh",
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            justifyContent: "center",
+            bgcolor: "#f1f5f9"
+          }}
+        >
+          {previewLoading ? (
+            <Box display="flex" flexDirection="column" alignItems="center" gap={1.5}>
+              <CircularProgress size={36} sx={{ color: "#0E4F8D" }} />
+              <Typography variant="body2" color="text.secondary" fontWeight={500}>
+                Loading {label} preview...
+              </Typography>
+            </Box>
+          ) : previewUrl ? (
+            <iframe
+              src={previewUrl}
+              title={`${label} Preview`}
+              style={{
+                width: "100%",
+                height: "100%",
+                border: "none"
+              }}
+            />
+          ) : (
+            <Typography variant="body2" color="error.main">
+              Unable to display document preview.
+            </Typography>
+          )}
+        </DialogContent>
+        <DialogActions sx={{ py: 1.2, px: 2.5, bgcolor: "#f8fafc", justifyContent: "space-between" }}>
+          <Button
+            size="small"
+            variant="outlined"
+            startIcon={<Download sx={{ fontSize: 16 }} />}
+            onClick={() => handleDownload(activeFileId)}
+            sx={{ textTransform: "none", fontWeight: 600 }}
+          >
+            Download PDF
+          </Button>
+          <Button
+            size="small"
+            variant="contained"
+            onClick={handleClosePreview}
+            sx={{
+              textTransform: "none",
+              fontWeight: 600,
+              bgcolor: "#0E4F8D",
+              "&:hover": { bgcolor: "#0a3d6f" }
+            }}
+          >
+            Close
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Grid>
   );
 };

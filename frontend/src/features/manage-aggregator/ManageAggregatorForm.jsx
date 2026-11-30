@@ -30,7 +30,7 @@ import { AGGREGATOR_FORM_VALUES, PAYMENT_PROJECTIONS } from '&src/constants/Paym
 import manageAggregatorServices from '&src/services/manageAggregator';
 import { preparePayload } from '&src/utils';
 import { aggregatorFormSchema } from '&src/utils/validationSchemas';
-import { FormSectionHeader } from '../payment-aggregator/FormSectionHeader';
+import { FormSectionHeader } from '&src/features/payment-aggregator/FormSectionHeader';
 
 /**
  * ManageAggregatorForm
@@ -287,7 +287,7 @@ const ManageAggregatorForm = ({
               name="services"
               multiple
               options={PAYMENT_PROJECTIONS}
-              value={values?.services ? values?.services?.split('|').filter(Boolean) : []}
+              value={values?.services ? (Array.isArray(values.services) ? values.services : String(values.services).split('|').map((s) => s.trim()).filter(Boolean)) : []}
               setFieldValue={(event, newValue) => {
                 setFieldValue('services', (newValue || []).join('|'));
               }}

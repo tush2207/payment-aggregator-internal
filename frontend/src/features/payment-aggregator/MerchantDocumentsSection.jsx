@@ -2,7 +2,7 @@ import React from 'react';
 import { Grid } from '@mui/material';
 import { FolderSharedRounded } from '@mui/icons-material';
 import FileUploadOrView from '&src/components/FileUploadOrView';
-import { FormSectionHeader } from './FormSectionHeader';
+import { FormSectionHeader } from '&src/features/payment-aggregator/FormSectionHeader';
 
 /**
  * Section 5: Compliance & Verification Documents
@@ -17,20 +17,24 @@ export const MerchantDocumentsSection = ({
   isZO,
   isCO,
   approvedByCO,
+  isAdminViewMode = false,
 }) => {
   const { values, errors, touched, setFieldValue } = formik;
   const isExisting = Boolean(updateDetails?.applicationId);
+  const roApproved = Boolean(updateDetails?.isReviewByRO);
+  const zoApproved = Boolean(updateDetails?.isReviewByZO);
+  const isRejected = (updateDetails?.status || '').toLowerCase().includes('reject') || Boolean(updateDetails?.reasonOfRejection);
 
   // Upload permissions per role:
   // - BO can upload KYC & Customer Application only during new creation.
-  // - RO can upload RH Recommendation until approved by CO.
-  // - ZO can upload ZH Recommendation until approved by CO.
-  // - CO can upload/modify until final approval.
-  // - Once approved by CO -> completely locked/disabled for all.
-  const canBOUpload = Boolean(isBO && !isExisting && !approvedByCO);
-  const canROUpload = Boolean(isRO && !approvedByCO);
-  const canZOUpload = Boolean(isZO && !approvedByCO);
-  const canCOManageDocs = Boolean(isCO && !approvedByCO);
+  // - RO can upload RH Recommendation only before RO approves (and before CO approval / rejection).
+  // - ZO can upload ZH Recommendation after RO approves and before ZO approves.
+  // - CO can upload/modify until CO approval.
+  // - Once approved by CO or rejected or in read-only mode -> completely locked/disabled for all.
+  const canBOUpload = Boolean(isBO && !isExisting && !approvedByCO && !isRejected && !isAdminViewMode);
+  const canROUpload = Boolean(isRO && !roApproved && !approvedByCO && !isRejected && !isAdminViewMode);
+  const canZOUpload = Boolean(isZO && roApproved && !zoApproved && !approvedByCO && !isRejected && !isAdminViewMode);
+  const canCOManageDocs = Boolean(isCO && !approvedByCO && !isRejected && !isAdminViewMode);
 
   return (
     <>
@@ -49,8 +53,8 @@ export const MerchantDocumentsSection = ({
               touched={touched}
               helperText={errors}
               canUpload={canBOUpload || canCOManageDocs}
-              disabled={isExisting || approvedByCO || (!canBOUpload && !isCO)}
-              isSubmitted={Boolean(isExisting || approvedByCO || (!canBOUpload && !isCO))}
+              disabled={!canBOUpload && !canCOManageDocs}
+              isSubmitted={!canBOUpload && !canCOManageDocs}
               name="kycFile"
               label="KYC Document"
               value={values?.kycFile}
@@ -67,8 +71,8 @@ export const MerchantDocumentsSection = ({
               touched={touched}
               helperText={errors}
               canUpload={canBOUpload || canCOManageDocs}
-              disabled={isExisting || approvedByCO || (!canBOUpload && !isCO)}
-              isSubmitted={Boolean(isExisting || approvedByCO || (!canBOUpload && !isCO))}
+              disabled={!canBOUpload && !canCOManageDocs}
+              isSubmitted={!canBOUpload && !canCOManageDocs}
               name="customerApplicationFile"
               label="Customer Application"
               value={values?.customerApplicationFile}
@@ -78,7 +82,7 @@ export const MerchantDocumentsSection = ({
             />
           </Grid>
 
-          {/* RH Recommendation (RO can upload, ZO & CO can view; CO can manage before approval) */}
+          {/* RH Recommendation (RO can upload before RO approval, ZO & CO can view; CO can manage before approval) */}
           {(isRO || isZO || isCO || Boolean(updateDetails?.rhRecommendationFile)) && (
             <Grid item xs={12} sm={6}>
               <FileUploadOrView
@@ -86,8 +90,8 @@ export const MerchantDocumentsSection = ({
                 touched={touched}
                 helperText={errors}
                 canUpload={canROUpload || canCOManageDocs}
-                disabled={Boolean(approvedByCO || (!isRO && !isCO))}
-                isSubmitted={Boolean(approvedByCO || (!isRO && !isCO))}
+                disabled={!canROUpload && !canCOManageDocs}
+                isSubmitted={!canROUpload && !canCOManageDocs}
                 name="rhRecommendationFile"
                 label="RH Recommendation"
                 value={values?.rhRecommendationFile}
@@ -98,7 +102,7 @@ export const MerchantDocumentsSection = ({
             </Grid>
           )}
 
-          {/* ZO Recommendation (ZO can upload, CO can view/manage before approval) */}
+          {/* ZO Recommendation (ZO can upload after RO approval and before ZO approval, CO can view/manage before approval) */}
           {(isZO || isCO || Boolean(updateDetails?.zhRecommendationFile)) && (
             <Grid item xs={12} sm={6}>
               <FileUploadOrView
@@ -106,8 +110,8 @@ export const MerchantDocumentsSection = ({
                 touched={touched}
                 helperText={errors}
                 canUpload={canZOUpload || canCOManageDocs}
-                disabled={Boolean(approvedByCO || (!isZO && !isCO))}
-                isSubmitted={Boolean(approvedByCO || (!isZO && !isCO))}
+                disabled={!canZOUpload && !canCOManageDocs}
+                isSubmitted={!canZOUpload && !canCOManageDocs}
                 name="zhRecommendationFile"
                 label="ZO Recommendation"
                 value={values?.zhRecommendationFile}

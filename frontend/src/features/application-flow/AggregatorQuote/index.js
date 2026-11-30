@@ -1,5 +1,5 @@
-export { default as AggregatorEmailDialog } from "./AggregatorEmailDialog";
-export { default as WaiverForwardDialog } from "./WaiverForwardDialog";
-export { default as CostBenefitAnalysisView } from "./CostBenefitAnalysisView";
-export { default as AggregatorListView } from "./AggregatorListView";
-export { default as AggregatorSelectionView } from "./AggregatorSelectionView";
+export { default as AggregatorEmailDialog } from '&src/features/application-flow/AggregatorQuote/AggregatorEmailDialog';
+export { default as WaiverForwardDialog } from '&src/features/application-flow/AggregatorQuote/WaiverForwardDialog';
+export { default as CostBenefitAnalysisView } from '&src/features/application-flow/AggregatorQuote/CostBenefitAnalysisView';
+export { default as AggregatorListView } from '&src/features/application-flow/AggregatorQuote/AggregatorListView';
+export { default as AggregatorSelectionView } from '&src/features/application-flow/AggregatorQuote/AggregatorSelectionView';

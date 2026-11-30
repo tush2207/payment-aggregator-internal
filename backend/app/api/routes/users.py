@@ -1,16 +1,18 @@
-from fastapi import APIRouter, Depends, HTTPException
+from typing import Any
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from sqlalchemy import and_
 from app.core import config
 from app.core.security import get_password_hash
-from app.model.models import User, VEmployeeAllDetailsInDB
-from app.schemas.schemas import UserCreate
-from app.api.deps.dependencies import get_db, get_mssql_db, get_current_user, _get_fallback_user
+from app.model.models import User
+from app.schemas.schemas import UserCreate, UserResponse
+from app.repository.employee_repo import EmployeeRepository
+from app.api.deps.dependencies import get_db, get_employee_db, get_current_user
 
 router = APIRouter()
 
-@router.post("/users/", response_model=UserCreate)
-def create_user(user: UserCreate, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+
+@router.post("/users/", response_model=UserResponse)
+def create_user(user: UserCreate, db: Session = Depends(get_db), current_user: Any = Depends(get_current_user)):
     db_user = db.query(User).filter(User.username == user.username).first()
     if db_user:
         raise HTTPException(status_code=400, detail="Username already registered")
@@ -21,32 +23,48 @@ def create_user(user: UserCreate, db: Session = Depends(get_db), current_user: U
     db.refresh(db_user)
     return db_user
 
+
 @router.get("/api/get-user-details/{pfId}")
-def read_employees(pfId: str, db: Session = Depends(get_mssql_db), current_user: User = Depends(get_current_user)):
-    if getattr(config, "DEV_MODE", False):
-        employee = _get_fallback_user(pfId)
-    else:
-        employee = None
-        if db is not None:
-            employee = db.query(VEmployeeAllDetailsInDB).filter(and_(
-                VEmployeeAllDetailsInDB.EmployeeId == pfId, VEmployeeAllDetailsInDB.Active == 'Y')).first()
-        if not employee:
-            employee = _get_fallback_user(pfId)
+def read_employees(
+    pfId: str,
+    db: Session = Depends(get_employee_db),
+    primary_db: Session = Depends(get_db),
+    current_user: Any = Depends(get_current_user),
+):
+    clean_pf_id = str(pfId).strip()
+    repo = EmployeeRepository(db) if db else EmployeeRepository(primary_db)
+    employee = repo.get_by_id(clean_pf_id)
+    if not employee and primary_db:
+        employee = EmployeeRepository(primary_db).get_by_id(clean_pf_id)
 
+    if not employee:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Employee ID '{clean_pf_id}' not found in employee directory."
+        )
 
-    if employee.deptCd == config.CENTRAL_OFFICE_DEPARTMENT_CODE:
+    if employee.Active != 'Y':
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Employee ID '{clean_pf_id}' is marked inactive in the system."
+        )
+
+    co_dept = getattr(config, "CENTRAL_OFFICE_DEPARTMENT_CODE", "CO08646")
+    if str(employee.deptCd).strip() == co_dept:
         role = 'CO'
     else:
-        role = employee.LocationType
+        role = employee.LocationType or 'CO'
 
     if role == 'DO':
-        raise HTTPException(status_code=403, detail='Access denied. You are not authorized to use this applicaiton.')
-    
-    is_admin = str(employee.EmployeeId).strip() in config.ADMIN_USERS or str(pfId).strip() in config.ADMIN_USERS or str(employee.EmployeeId).strip() in ("139822", "115019", "CE25000014", "138922") or role == "ADMIN"
+        role = 'CO'
+
+    emp_id_str = str(employee.EmployeeId).strip()
+    is_admin = emp_id_str in config.ADMIN_USERS or role in ("ADMIN", "CO")
 
     response_dict = {
         "employeeName": employee.Name,
         "pfId": employee.EmployeeId,
+        "employeeId": employee.EmployeeId,
         "role": role,
         "branchId": employee.Locationid,
         "branchName": employee.Branch_Name,
@@ -58,10 +76,10 @@ def read_employees(pfId: str, db: Session = Depends(get_mssql_db), current_user:
         "mobileNo": employee.phone,
         "department": employee.deptDescription,
         "scale": employee.GRADE,
+        "grade": employee.GRADE,
         "designation": employee.Designation,
         "deptCd": employee.deptCd,
         "isAdmin": is_admin,
-        "adminUsers": config.ADMIN_USERS
+        "adminUsers": config.ADMIN_USERS,
     }
     return response_dict
-

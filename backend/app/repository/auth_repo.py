@@ -19,8 +19,9 @@ class LDAPAuthRepository:
             RuntimeError — LDAP server unreachable or unexpected error
         """
         mode = getattr(config, "MODE", "")
-        if mode and mode.strip().upper() == "UAT":
-            logger.info(f"MODE is UAT — bypassing LDAP password validation for '{username}' and returning True.")
+        is_dev_or_uat = getattr(config, "IS_DEV", False) or getattr(config, "IS_UAT", False) or (mode and mode.strip().upper() in ("UAT", "DEV"))
+        if is_dev_or_uat:
+            logger.info(f"MODE is {mode or 'DEV/UAT'} — bypassing LDAP password validation for '{username}' and returning True.")
             return True
 
         ldap_enabled = getattr(config, "LDAP_ENABLED", False)

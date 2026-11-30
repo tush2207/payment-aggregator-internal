@@ -27,8 +27,8 @@ import { formatNumber } from "&src/utils";
 import CenterAlign from "&src/components/table/common/CenterAlign";
 import EndAlignedCell from "&src/components/table/common/EndAlignedCell";
 import StatusChipOrSelect from "&src/components/table/common/StatusChipOrSelect";
-import QuoteTable from "../QuoteTable";
-import GetRates from "../GetRates";
+import QuoteTable from '&src/components/ApplicationFlow/QuoteTable';
+import GetRates from '&src/components/ApplicationFlow/GetRates';
 
 const AggregatorListView = ({
   filteredAggregators = [],

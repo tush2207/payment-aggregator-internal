@@ -51,13 +51,13 @@ import {
   updateApplicationWorkflow
 } from "&src/store/applicationFlowSlice";
 
-import AddCharges from "./AddCharges";
+import AddCharges from '&src/components/ApplicationFlow/AddCharges';
 import {
   AggregatorEmailDialog,
   AggregatorListView,
   CostBenefitAnalysisView,
   WaiverForwardDialog
-} from "./AggregatorQuote";
+} from '&src/components/ApplicationFlow/AggregatorQuote';
 
 const AggregatorQuoteTable = ({ customerDetails }) => {
   const { errorNotification, successNotification } = useStatusWiseAlert();
@@ -147,9 +147,9 @@ const AggregatorQuoteTable = ({ customerDetails }) => {
       baseList =
         typeof rawProjs === "string"
           ? rawProjs
-              .split("|")
-              .map((s) => s.trim())
-              .filter(Boolean)
+            .split("|")
+            .map((s) => s.trim())
+            .filter(Boolean)
           : [];
     }
     if (appProjectionsList && appProjectionsList.length > 0) {
@@ -179,8 +179,8 @@ const AggregatorQuoteTable = ({ customerDetails }) => {
 
   const isQuoteAcceptedAndFinalized = Boolean(
     customerDetails?.isQuoteAcceptRO ||
-      customerDetails?.isFinalApproved ||
-      customerDetails?.isQuoteAcceptReviewByCO
+    customerDetails?.isFinalApproved ||
+    customerDetails?.isQuoteAcceptReviewByCO
   );
 
   const generateInitialBaseline = useCallback(
@@ -239,8 +239,8 @@ const AggregatorQuoteTable = ({ customerDetails }) => {
           benchmarkCharges = Array.isArray(benchRes?.data)
             ? benchRes.data
             : Array.isArray(benchRes)
-            ? benchRes
-            : [];
+              ? benchRes
+              : [];
         } catch (benchErr) {
           console.warn("Could not fetch benchmark charges for aggregator 0:", benchErr);
         }
@@ -272,8 +272,8 @@ const AggregatorQuoteTable = ({ customerDetails }) => {
             rawData = Array.isArray(response?.data)
               ? response.data
               : Array.isArray(response)
-              ? response
-              : [];
+                ? response
+                : [];
           } catch (apiErr) {
             console.warn(`Could not fetch projections for agg ${agg.aggregatorId}, using fallback:`, apiErr);
           }
@@ -479,9 +479,9 @@ const AggregatorQuoteTable = ({ customerDetails }) => {
               }
               const effectiveCharges =
                 r?.chargesProposed !== undefined &&
-                r?.chargesProposed !== null &&
-                r?.chargesProposed !== "" &&
-                Number(r?.chargesProposed) > 0
+                  r?.chargesProposed !== null &&
+                  r?.chargesProposed !== "" &&
+                  Number(r?.chargesProposed) > 0
                   ? r?.chargesProposed
                   : "";
               return calculateQuoteRow(r, effectiveCharges, r?.unit, r?.rate);
@@ -629,8 +629,8 @@ const AggregatorQuoteTable = ({ customerDetails }) => {
         dbRows = Array.isArray(response?.data)
           ? response.data
           : Array.isArray(response)
-          ? response
-          : [];
+            ? response
+            : [];
       } catch (err) {
         console.warn("Could not fetch db projections, falling back to state:", err);
       }
@@ -652,16 +652,16 @@ const AggregatorQuoteTable = ({ customerDetails }) => {
               ...localMatch,
               chargesProposed:
                 localMatch.chargesProposed !== undefined &&
-                localMatch.chargesProposed !== null &&
-                localMatch.chargesProposed !== "" &&
-                Number(localMatch.chargesProposed) !== 0
+                  localMatch.chargesProposed !== null &&
+                  localMatch.chargesProposed !== "" &&
+                  Number(localMatch.chargesProposed) !== 0
                   ? localMatch.chargesProposed
                   : dbRow.chargesProposed,
               rate:
                 localMatch.rate !== undefined &&
-                localMatch.rate !== null &&
-                localMatch.rate !== "" &&
-                Number(localMatch.rate) !== 0
+                  localMatch.rate !== null &&
+                  localMatch.rate !== "" &&
+                  Number(localMatch.rate) !== 0
                   ? localMatch.rate
                   : dbRow.rate,
               unit:
@@ -772,8 +772,8 @@ const AggregatorQuoteTable = ({ customerDetails }) => {
       console.error("Error in handleExecuteForwardWithWaiver:", err);
       errorNotification(
         err?.response?.data?.message ||
-          err?.message ||
-          "Failed to forward for customer acceptance"
+        err?.message ||
+        "Failed to forward for customer acceptance"
       );
     } finally {
       setWaiverSubmitting(false);
@@ -788,9 +788,9 @@ const AggregatorQuoteTable = ({ customerDetails }) => {
       const payload =
         customerDetails?.status === "negotiation_requested"
           ? {
-              isRevision: true,
-              negotiationRemarks: customerDetails?.negotiationRemarks
-            }
+            isRevision: true,
+            negotiationRemarks: customerDetails?.negotiationRemarks
+          }
           : {};
       const res = await aggregatorProjections.resendQuoteEmail(
         applicationId,
@@ -800,8 +800,8 @@ const AggregatorQuoteTable = ({ customerDetails }) => {
       if (res?.data?.status === "success" || res?.status === "success") {
         successNotification(
           res?.data?.message ||
-            res?.message ||
-            `Quotation email resent to ${agg.aggregatorName} successfully!`
+          res?.message ||
+          `Quotation email resent to ${agg.aggregatorName} successfully!`
         );
       } else {
         errorNotification(
@@ -812,8 +812,8 @@ const AggregatorQuoteTable = ({ customerDetails }) => {
       console.error("Error resending quote email:", err);
       errorNotification(
         err?.response?.data?.detail ||
-          err?.response?.data?.message ||
-          "Failed to resend quotation email"
+        err?.response?.data?.message ||
+        "Failed to resend quotation email"
       );
     } finally {
       setResendingAggId(null);
@@ -881,8 +881,8 @@ const AggregatorQuoteTable = ({ customerDetails }) => {
     setEmailRecipient(
       selectedAggregators.length === 1
         ? selectedAggregators[0].contactPerson ||
-            `${selectedAggregators[0].aggregatorName} Team` ||
-            "Partner"
+        `${selectedAggregators[0].aggregatorName} Team` ||
+        "Partner"
         : "Respective Aggregator (Personalized per recipient)"
     );
     setEmailIntroText(
@@ -890,8 +890,8 @@ const AggregatorQuoteTable = ({ customerDetails }) => {
     );
     setEmailBizType(
       customerDetails?.businessCategory ||
-        customerDetails?.category ||
-        "standard"
+      customerDetails?.category ||
+      "standard"
     );
     setEmailCategory(customerDetails?.category || "standard");
     setEmailAvgTicket(
@@ -1023,9 +1023,9 @@ const AggregatorQuoteTable = ({ customerDetails }) => {
       console.error("Error in handleConfirmSendForQuote:", err);
       errorNotification(
         err?.response?.data?.detail ||
-          err?.response?.data?.message ||
-          err.message ||
-          "Something went wrong."
+        err?.response?.data?.message ||
+        err.message ||
+        "Something went wrong."
       );
     } finally {
       setLoading(false);
@@ -1071,10 +1071,10 @@ const AggregatorQuoteTable = ({ customerDetails }) => {
   const filteredAggregators =
     tabValue === "finalizedAggregator" && finalizedAggregatorId
       ? sortAggregator(
-          selectedAggregatorsDetails.filter(
-            (agg) => agg.aggregatorId === customerDetails.finalizedAggregatorId
-          )
+        selectedAggregatorsDetails.filter(
+          (agg) => agg.aggregatorId === customerDetails.finalizedAggregatorId
         )
+      )
       : sortAggregator(selectedAggregatorsDetails);
 
   return (
@@ -1167,7 +1167,7 @@ const AggregatorQuoteTable = ({ customerDetails }) => {
       <DialogWithHeader
         open={openAddModal}
         onClose={() => setOpenAddModal(false)}
-        maxWidth="sm"
+        maxWidth="md"
         headerText="Add New Aggregator"
       >
         <ManageAggregatorForm
@@ -1235,84 +1235,84 @@ const AggregatorQuoteTable = ({ customerDetails }) => {
           {/* Rate Negotiation Banner for CO */}
           {Boolean(
             customerDetails?.status === "negotiation_requested" ||
-              customerDetails?.isNegotiationRequested
+            customerDetails?.isNegotiationRequested
           ) && (
-            <Paper
-              elevation={0}
-              sx={{
-                mx: 2,
-                mb: 2,
-                p: 2,
-                bgcolor: "#fffbeb",
-                border: "1px solid #f59e0b",
-                borderLeft: "5px solid #d97706",
-                borderRadius: "8px",
-                display: "flex",
-                flexDirection: { xs: "column", sm: "row" },
-                alignItems: { sm: "center" },
-                justifyContent: "space-between",
-                gap: 2
-              }}
-            >
-              <Box display="flex" gap={1.5} alignItems="flex-start">
-                <InfoOutlined
-                  sx={{ color: "#d97706", fontSize: 24, mt: 0.3 }}
-                />
-                <Box>
-                  <Stack
-                    direction="row"
-                    spacing={1}
-                    alignItems="center"
-                    mb={0.5}
-                    flexWrap="wrap"
-                  >
+              <Paper
+                elevation={0}
+                sx={{
+                  mx: 2,
+                  mb: 2,
+                  p: 2,
+                  bgcolor: "#fffbeb",
+                  border: "1px solid #f59e0b",
+                  borderLeft: "5px solid #d97706",
+                  borderRadius: "8px",
+                  display: "flex",
+                  flexDirection: { xs: "column", sm: "row" },
+                  alignItems: { sm: "center" },
+                  justifyContent: "space-between",
+                  gap: 2
+                }}
+              >
+                <Box display="flex" gap={1.5} alignItems="flex-start">
+                  <InfoOutlined
+                    sx={{ color: "#d97706", fontSize: 24, mt: 0.3 }}
+                  />
+                  <Box>
+                    <Stack
+                      direction="row"
+                      spacing={1}
+                      alignItems="center"
+                      mb={0.5}
+                      flexWrap="wrap"
+                    >
+                      <Typography
+                        sx={{
+                          fontSize: "13px",
+                          fontWeight: 700,
+                          color: "#92400e"
+                        }}
+                      >
+                        Customer Requested Rate Negotiation (Quote Revision #
+                        {customerDetails?.currentQuoteVersion || 1})
+                      </Typography>
+                      <Chip
+                        size="small"
+                        label="Action Required by CO"
+                        sx={{
+                          bgcolor: "#fef3c7",
+                          color: "#92400e",
+                          fontWeight: 700,
+                          fontSize: "11px",
+                          height: "20px"
+                        }}
+                      />
+                    </Stack>
                     <Typography
                       sx={{
-                        fontSize: "13px",
-                        fontWeight: 700,
-                        color: "#92400e"
+                        fontSize: "12px",
+                        color: "#78350f",
+                        lineHeight: 1.5
                       }}
                     >
-                      Customer Requested Rate Negotiation (Quote Revision #
-                      {customerDetails?.currentQuoteVersion || 1})
+                      <strong>Merchant Counter-Proposal / Remarks:</strong>{" "}
+                      {customerDetails?.negotiationRemarks ||
+                        "Customer requested revised quote."}
                     </Typography>
-                    <Chip
-                      size="small"
-                      label="Action Required by CO"
-                      sx={{
-                        bgcolor: "#fef3c7",
-                        color: "#92400e",
-                        fontWeight: 700,
-                        fontSize: "11px",
-                        height: "20px"
-                      }}
-                    />
-                  </Stack>
-                  <Typography
-                    sx={{
-                      fontSize: "12px",
-                      color: "#78350f",
-                      lineHeight: 1.5
-                    }}
-                  >
-                    <strong>Merchant Counter-Proposal / Remarks:</strong>{" "}
-                    {customerDetails?.negotiationRemarks ||
-                      "Customer requested revised quote."}
-                  </Typography>
-                  {customerDetails?.negotiationRequestedDate && (
-                    <Typography
-                      sx={{ fontSize: "11px", color: "#a16207", mt: 0.5 }}
-                    >
-                      Requested on:{" "}
-                      {dayjs(
-                        customerDetails?.negotiationRequestedDate
-                      ).format("DD MMM YYYY, hh:mm A")}
-                    </Typography>
-                  )}
+                    {customerDetails?.negotiationRequestedDate && (
+                      <Typography
+                        sx={{ fontSize: "11px", color: "#a16207", mt: 0.5 }}
+                      >
+                        Requested on:{" "}
+                        {dayjs(
+                          customerDetails?.negotiationRequestedDate
+                        ).format("DD MMM YYYY, hh:mm A")}
+                      </Typography>
+                    )}
+                  </Box>
                 </Box>
-              </Box>
-            </Paper>
-          )}
+              </Paper>
+            )}
 
           <Box
             display="flex"
@@ -1448,15 +1448,15 @@ const AggregatorQuoteTable = ({ customerDetails }) => {
               filteredAggregators={
                 finalApprovedTab === "finalized"
                   ? sortAggregator(
-                      selectedAggregatorsDetails.filter((agg) =>
-                        finalizedAggregatorId
-                          ? Number(agg.aggregatorId) ===
-                              Number(finalizedAggregatorId) ||
-                            String(agg.aggregatorId) ===
-                              String(finalizedAggregatorId)
-                          : true
-                      )
+                    selectedAggregatorsDetails.filter((agg) =>
+                      finalizedAggregatorId
+                        ? Number(agg.aggregatorId) ===
+                        Number(finalizedAggregatorId) ||
+                        String(agg.aggregatorId) ===
+                        String(finalizedAggregatorId)
+                        : true
                     )
+                  )
                   : sortAggregator(selectedAggregatorsDetails)
               }
               allProjections={allProjections}

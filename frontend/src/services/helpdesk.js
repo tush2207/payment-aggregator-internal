@@ -1,5 +1,5 @@
-import ApiUrls from "./apiUrls";
-import { getMethod, postMethod, putMethod, deleteMethod } from "./axiosConfig";
+import ApiUrls from '&src/services/apiUrls';
+import { getMethod, postMethod, putMethod, deleteMethod } from '&src/services/axiosConfig';
 
 const HelpdeskServices = {
   //  Get all Helpdesks

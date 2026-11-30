@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Box, CssBaseline } from '@mui/material';
 import { Outlet } from 'react-router-dom';
-import Navbar from '../Appbar';
+import Navbar from '&src/containers/Appbar';
 import Sidebar from '&src/components/layout/Sidebar';
 
 const ProtectedLayout = () => {

@@ -56,7 +56,7 @@ const Navbar = ({ onDrawerToggle }) => {
   });
 
   const [role, setRole] = useState(() => {
-    return sessionStorage.getItem('role') || userDetails?.role || user_role || 'CO';
+    return sessionStorage.getItem('role') || userDetails?.role || localStorage.getItem('role') || 'CO';
   });
 
   useEffect(() => {
@@ -78,12 +78,12 @@ const Navbar = ({ onDrawerToggle }) => {
     };
   }, []);
 
-  const pfId = userDetails?.pfId || sessionStorage.getItem('userId') || '138922';
+  const pfId = userDetails?.pfId || sessionStorage.getItem('userId') || '';
 
   const employeeName =
     userDetails?.employeeName ||
     userDetails?.name ||
-    (String(pfId) === '138922' || String(pfId) === '139822' ? 'Tushar Kasbe' : 'Bank Officer');
+    (pfId ? `Officer (${pfId})` : 'Bank Officer');
 
   // Location fields with safe fallbacks
   const zoneName =
