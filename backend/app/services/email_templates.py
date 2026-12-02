@@ -8,23 +8,51 @@ from datetime import datetime
 import os
 import base64
 
+_CBI_LOGO_BYTES: Optional[bytes] = None
 _CBI_LOGO_BASE64: Optional[str] = None
+
+
+def get_cbi_logo_bytes() -> bytes:
+    """Load and cache raw PNG bytes of the official Central Bank of India logo."""
+    global _CBI_LOGO_BYTES
+    if _CBI_LOGO_BYTES is None:
+        try:
+            asset_path = os.path.join(
+                os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                "assets",
+                "centralbanklogo.png",
+            )
+            if os.path.exists(asset_path):
+                with open(asset_path, "rb") as f:
+                    _CBI_LOGO_BYTES = f.read()
+            else:
+                _CBI_LOGO_BYTES = b""
+        except Exception as e:
+            print(f"Warning: Could not load CBI logo asset: {e}")
+            _CBI_LOGO_BYTES = b""
+    return _CBI_LOGO_BYTES
+
 
 def get_cbi_logo_base64() -> str:
     """Load and cache base64 encoding of the official Central Bank of India logo."""
     global _CBI_LOGO_BASE64
     if _CBI_LOGO_BASE64 is None:
-        try:
-            asset_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "centralbanklogo.png")
-            if os.path.exists(asset_path):
-                with open(asset_path, "rb") as f:
-                    _CBI_LOGO_BASE64 = base64.b64encode(f.read()).decode("utf-8")
-            else:
-                _CBI_LOGO_BASE64 = ""
-        except Exception as e:
-            print(f"Warning: Could not load CBI logo asset: {e}")
-            _CBI_LOGO_BASE64 = ""
+        raw = get_cbi_logo_bytes()
+        _CBI_LOGO_BASE64 = base64.b64encode(raw).decode("utf-8") if raw else ""
     return _CBI_LOGO_BASE64
+
+
+def embed_logo_for_browser_preview(html_content: str) -> str:
+    """
+    Replaces inline MIME CID image references (cid:cbi_logo) with base64 data URIs
+    so saved HTML previews and browser preview endpoints display the bank logo.
+    """
+    if not html_content or "cid:cbi_logo" not in html_content:
+        return html_content
+    b64 = get_cbi_logo_base64()
+    if not b64:
+        return html_content
+    return html_content.replace("cid:cbi_logo", f"data:image/png;base64,{b64}")
 
 
 def format_currency_inr(value: Any) -> str:
@@ -38,23 +66,35 @@ def format_currency_inr(value: Any) -> str:
         return str(value) if value is not None else "N/A"
 
 
-def _render_cbi_header(stage_badge: str, stage_color: str = "#004990") -> str:
-    """Renders the standard bilingual Central Bank of India email header."""
+def _render_cbi_header(
+    stage_badge: str,
+    stage_color: str = "#004990",
+    logo_src: str = "cid:cbi_logo",
+) -> str:
+    """Renders the standard bilingual Central Bank of India email header with inline logo."""
+    logo_cell = ""
+    if get_cbi_logo_bytes():
+        logo_cell = f"""
+          <td style="vertical-align: middle; width: 58px; padding-right: 12px;">
+            <img src="{logo_src}" alt="Central Bank of India" width="48" height="48"
+                 style="display: block; width: 48px; height: 48px; border-radius: 8px; border: 1px solid #dbeafe; background-color: #ffffff; padding: 2px;" />
+          </td>"""
+
     return f"""
     <!-- Top Accent Color Bar -->
     <div style="height: 5px; background: linear-gradient(90deg, #004990 0%, #176FC1 50%, #C8102E 100%);"></div>
 
     <!-- Official Bank Header -->
-    <div style="padding: 22px 28px 18px 28px; border-bottom: 2px solid #004990; background-color: #ffffff;">
+    <div style="padding: 20px 28px 16px 28px; border-bottom: 2px solid #004990; background-color: #ffffff;">
       <table style="width: 100%; border-collapse: collapse;">
-        <tr>
+        <tr>{logo_cell}
           <td style="vertical-align: middle; text-align: left;">
-            <div style="font-size: 18px; font-weight: 800; color: #004990; line-height: 1.2; margin: 0;">सेन्ट्रल बैंक ऑफ़ इण्डिया</div>
+            <div style="font-size: 17px; font-weight: 800; color: #004990; line-height: 1.2; margin: 0;">सेन्ट्रल बैंक ऑफ़ इण्डिया</div>
             <div style="font-size: 15px; font-weight: 800; color: #004990; letter-spacing: 0.5px; text-transform: uppercase; margin: 3px 0 0 0;">Central Bank of India</div>
             <div style="font-size: 11px; color: #64748b; font-weight: 600; margin-top: 3px;">1911 से आपके लिए 'केन्द्रित' | 'Central' To You Since 1911</div>
           </td>
-          <td style="vertical-align: middle; text-align: right; width: 45%;">
-            <div style="display: inline-block; background-color: #f0f7ff; color: #004990; font-size: 11.5px; font-weight: 800; padding: 5px 12px; border-radius: 6px; border: 1px solid #bae6fd; text-transform: uppercase; letter-spacing: 0.3px; text-align: right;">
+          <td style="vertical-align: middle; text-align: right; width: 38%;">
+            <div style="display: inline-block; background-color: #f0f7ff; color: #004990; font-size: 11px; font-weight: 800; padding: 5px 12px; border-radius: 6px; border: 1px solid #bae6fd; text-transform: uppercase; letter-spacing: 0.3px; text-align: right;">
               TRANSACTION BANKING &amp; PAPG
             </div>
             <div style="font-size: 11px; color: #64748b; margin-top: 4px; font-weight: 600; text-align: right;">Central Office, Mumbai</div>
@@ -63,12 +103,49 @@ def _render_cbi_header(stage_badge: str, stage_color: str = "#004990") -> str:
       </table>
     </div>
 
-    <!-- Automated Notification Banner -->
-    <div style="background-color: #eff6ff; border-bottom: 1px solid #dbeafe; padding: 8px 28px; font-size: 11.5px; color: #1e40af; font-weight: 600; display: flex; justify-content: space-between; align-items: center;">
-      <span>Automated Notification &bull; Central Bank of India PAPG System</span>
-      <span style="background-color: {stage_color}; color: #ffffff; padding: 2px 8px; border-radius: 4px; font-size: 10.5px; font-weight: 700; text-transform: uppercase;">
-        {stage_badge}
-      </span>
+    <!-- Automated Notification Banner (Outlook-safe table layout) -->
+    <div style="background-color: #eff6ff; border-bottom: 1px solid #dbeafe; padding: 8px 28px;">
+      <table style="width: 100%; border-collapse: collapse;">
+        <tr>
+          <td style="font-size: 11.5px; color: #1e40af; font-weight: 600; text-align: left; vertical-align: middle;">
+            Automated Notification &bull; Central Bank of India PAPG System
+          </td>
+          <td style="text-align: right; vertical-align: middle;">
+            <span style="display: inline-block; background-color: {stage_color}; color: #ffffff; padding: 3px 10px; border-radius: 4px; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px;">
+              {stage_badge}
+            </span>
+          </td>
+        </tr>
+      </table>
+    </div>
+    """
+
+
+def _render_notice_bar(
+    title: str,
+    badge_text: str,
+    bg_color: str = "#f8fafc",
+    border_color: str = "#e2e8f0",
+    title_color: str = "#004990",
+    badge_bg: str = "#eff6ff",
+    badge_color: str = "#004990",
+    badge_border: str = "#bfdbfe",
+) -> str:
+    """Renders an Outlook/Gmail-compatible table-based notice bar."""
+    return f"""
+    <div style="background-color: {bg_color}; padding: 12px 28px; border-bottom: 1px solid {border_color};">
+      <table style="width: 100%; border-collapse: collapse;">
+        <tr>
+          <td style="font-size: 13px; font-weight: 800; color: {title_color}; text-transform: uppercase; text-align: left; vertical-align: middle;">
+            {title}
+          </td>
+          <td style="text-align: right; vertical-align: middle;">
+            <span style="display: inline-block; font-size: 12px; font-weight: 800; color: {badge_color}; background-color: {badge_bg}; padding: 3px 10px; border-radius: 4px; border: 1px solid {badge_border};">
+              {badge_text}
+            </span>
+          </td>
+        </tr>
+      </table>
     </div>
     """
 
@@ -227,18 +304,23 @@ def render_quote_request_email(
   <style>
     body {{ font-family: 'Segoe UI', Arial, sans-serif; background-color: #f1f5f9; color: #1e293b; margin: 0; padding: 24px 12px; }}
     .container {{ max-width: 680px; margin: 0 auto; background-color: #ffffff; border-radius: 12px; overflow: hidden; border: 1px solid #cbd5e1; box-shadow: 0 4px 18px rgba(0, 73, 144, 0.08); }}
-    .notice-bar {{ background-color: #f8fafc; padding: 12px 28px; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; }}
     .content-section {{ padding: 24px 28px; }}
   </style>
 </head>
 <body>
   <div class="container">
-    {_render_cbi_header("RFQ QUOTATION REQUEST", "#004990")}
+    {_render_cbi_header("REVISED QUOTATION REQUEST" if is_revision else "RFQ QUOTATION REQUEST", "#D97706" if is_revision else "#004990")}
 
-    <div class="notice-bar">
-      <span style="font-size: 13px; font-weight: 800; color: #004990; text-transform: uppercase;">Quotation Request Notice</span>
-      <span style="font-size: 13px; font-weight: 800; color: #C8102E; background-color: #fef2f2; padding: 3px 10px; border-radius: 4px; border: 1px solid #fecaca;">App #{app_id}</span>
-    </div>
+    {_render_notice_bar(
+        title="Revised Quotation Request Notice" if is_revision else "Quotation Request Notice",
+        badge_text=f"App #{app_id}",
+        bg_color="#fffbeb" if is_revision else "#f8fafc",
+        border_color="#fde68a" if is_revision else "#e2e8f0",
+        title_color="#b45309" if is_revision else "#004990",
+        badge_bg="#fef2f2",
+        badge_color="#C8102E",
+        badge_border="#fecaca",
+    )}
 
     <div class="content-section">
       <p style="font-size: 14.5px; margin-top: 0;">Dear <strong style="color: #004990;">{recipient_name}</strong>,</p>
@@ -290,6 +372,12 @@ def render_quote_request_email(
           <li>System Integration Fee and AMC charges will be <strong>NIL</strong>. Kindly specify the same in your quotation.</li>
           <li>Please submit your rate proposals via the <strong>Central Bank of India Aggregator Portal</strong>.</li>
         </ul>
+      </div>
+
+      <div style="text-align: center; margin: 20px 0;">
+        <a href="{portal_url}/login" style="display: inline-block; background-color: #004990; color: #ffffff !important; font-weight: 700; font-size: 13.5px; padding: 12px 28px; border-radius: 6px; text-decoration: none;">
+          Submit Quotation on Aggregator Portal &rarr;
+        </a>
       </div>
 
       <div style="margin-top: 24px; border-top: 1px dashed #cbd5e1; padding-top: 16px; font-size: 12.5px; color: #475569;">
@@ -367,7 +455,6 @@ def render_po_issuance_email(
   <style>
     body {{ font-family: 'Segoe UI', Arial, sans-serif; background-color: #f1f5f9; margin: 0; padding: 24px 12px; color: #1e293b; }}
     .container {{ max-width: 620px; margin: 0 auto; background-color: #ffffff; border-radius: 12px; overflow: hidden; border: 1px solid #cbd5e1; box-shadow: 0 4px 18px rgba(0, 73, 144, 0.08); }}
-    .notice-bar {{ background-color: #f0fdf4; padding: 12px 28px; border-bottom: 1px solid #bbf7d0; display: flex; justify-content: space-between; align-items: center; }}
     .content-section {{ padding: 28px 28px; }}
     .card-box {{ background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px 20px; margin: 18px 0; }}
   </style>
@@ -376,10 +463,16 @@ def render_po_issuance_email(
   <div class="container">
     {_render_cbi_header("QUOTATION ACCEPTED", "#16a34a")}
 
-    <div class="notice-bar">
-      <span style="font-size: 13.5px; font-weight: 800; color: #15803d; text-transform: uppercase;">Quotation Accepted</span>
-      <span style="font-size: 13px; font-weight: 800; color: #15803d; background-color: #dcfce7; padding: 3px 10px; border-radius: 4px; border: 1px solid #86efac;">App #{app_id}</span>
-    </div>
+    {_render_notice_bar(
+        title="Quotation Accepted &bull; PO Award",
+        badge_text=f"App #{app_id}",
+        bg_color="#f0fdf4",
+        border_color="#bbf7d0",
+        title_color="#15803d",
+        badge_bg="#dcfce7",
+        badge_color="#15803d",
+        badge_border="#86efac",
+    )}
 
     <div class="content-section">
       <p style="font-size: 14.5px; margin-top: 0;">Dear <strong style="color: #004990;">{recipient_name}</strong> ({aggregator_name}),</p>
@@ -471,7 +564,6 @@ def render_quote_regret_email(
   <style>
     body {{ font-family: 'Segoe UI', Arial, sans-serif; background-color: #f1f5f9; margin: 0; padding: 24px 12px; color: #1e293b; }}
     .container {{ max-width: 620px; margin: 0 auto; background-color: #ffffff; border-radius: 12px; overflow: hidden; border: 1px solid #cbd5e1; box-shadow: 0 4px 18px rgba(0, 73, 144, 0.08); }}
-    .notice-bar {{ background-color: #fef2f2; padding: 12px 28px; border-bottom: 1px solid #fecaca; display: flex; justify-content: space-between; align-items: center; }}
     .content-section {{ padding: 28px 28px; }}
     .card-box {{ background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px 20px; margin: 18px 0; }}
   </style>
@@ -480,10 +572,16 @@ def render_quote_regret_email(
   <div class="container">
     {_render_cbi_header("QUOTATION REJECTED", "#DC2626")}
 
-    <div class="notice-bar">
-      <span style="font-size: 13.5px; font-weight: 800; color: #b91c1c; text-transform: uppercase;">Quotation Rejected</span>
-      <span style="font-size: 13px; font-weight: 800; color: #b91c1c; background-color: #fee2e2; padding: 3px 10px; border-radius: 4px; border: 1px solid #fca5a5;">App #{app_id}</span>
-    </div>
+    {_render_notice_bar(
+        title="Quotation Rejected",
+        badge_text=f"App #{app_id}",
+        bg_color="#fef2f2",
+        border_color="#fecaca",
+        title_color="#b91c1c",
+        badge_bg="#fee2e2",
+        badge_color="#b91c1c",
+        badge_border="#fca5a5",
+    )}
 
     <div class="content-section">
       <p style="font-size: 14.5px; margin-top: 0;">Dear <strong style="color: #004990;">{recipient_name}</strong> ({aggregator_name}),</p>
@@ -584,20 +682,25 @@ def render_aggregator_onboarding_email(
   <style>
     body {{ font-family: 'Segoe UI', Arial, sans-serif; background-color: #f1f5f9; margin: 0; padding: 24px 12px; color: #1e293b; }}
     .container {{ max-width: 680px; margin: 0 auto; background-color: #ffffff; border-radius: 12px; overflow: hidden; border: 1px solid #cbd5e1; box-shadow: 0 4px 18px rgba(0, 73, 144, 0.08); }}
-    .notice-bar {{ background-color: #f8fafc; padding: 12px 28px; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; }}
     .content-section {{ padding: 24px 28px; }}
     .cred-box {{ background-color: #f0f9ff; border: 1.5px solid #0284c7; border-radius: 8px; padding: 18px 22px; margin: 20px 0; }}
-    .btn-login {{ display: inline-block; background: linear-gradient(135deg, #004990 0%, #176FC1 100%); color: #ffffff !important; font-weight: 700; padding: 12px 28px; border-radius: 6px; text-decoration: none; margin: 16px 0; text-align: center; }}
+    .btn-login {{ display: inline-block; background-color: #004990; color: #ffffff !important; font-weight: 700; padding: 12px 28px; border-radius: 6px; text-decoration: none; margin: 16px 0; text-align: center; }}
   </style>
 </head>
 <body>
   <div class="container">
     {_render_cbi_header("PARTNER ONBOARDING", "#0284c7")}
 
-    <div class="notice-bar">
-      <span style="font-size: 13px; font-weight: 800; color: #0284c7; text-transform: uppercase;">Portal Account Credentials</span>
-      <span style="font-size: 12px; font-weight: 700; color: #004990;">Authorized Aggregator</span>
-    </div>
+    {_render_notice_bar(
+        title="Portal Account Credentials",
+        badge_text="Authorized Aggregator",
+        bg_color="#f0f9ff",
+        border_color="#bae6fd",
+        title_color="#0284c7",
+        badge_bg="#ffffff",
+        badge_color="#004990",
+        badge_border="#bae6fd",
+    )}
 
     <div class="content-section">
       <p style="font-size: 14.5px; margin-top: 0;">Dear <strong style="color: #004990;">{recipient_name}</strong> ({aggregator_name}),</p>
@@ -905,7 +1008,6 @@ def render_system_incident_email(
   <style>
     body {{ font-family: 'Segoe UI', Arial, sans-serif; background-color: #f1f5f9; margin: 0; padding: 24px 12px; color: #1e293b; }}
     .container {{ max-width: 700px; margin: 0 auto; background-color: #ffffff; border-radius: 12px; overflow: hidden; border: 1px solid #cbd5e1; box-shadow: 0 4px 18px rgba(0, 73, 144, 0.08); }}
-    .notice-bar {{ background-color: #f8fafc; padding: 12px 24px; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; }}
     .content-section {{ padding: 24px; }}
     .card-box {{ background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px 18px; margin: 14px 0; }}
   </style>
@@ -914,10 +1016,16 @@ def render_system_incident_email(
   <div class="container">
     {_render_cbi_header("SYSTEM HEALTH & INCIDENT MONITOR", accent_color)}
 
-    <div class="notice-bar">
-      <span style="font-size: 13.5px; font-weight: 800; color: {accent_color}; text-transform: uppercase;">{html_lib.escape(headline)}</span>
-      <span style="font-size: 12px; font-weight: 800; color: {accent_color}; background-color: {badge_bg}; padding: 3px 10px; border-radius: 4px; border: 1px solid {badge_border};">{severity_label} | {safe_env}</span>
-    </div>
+    {_render_notice_bar(
+        title=html_lib.escape(headline),
+        badge_text=f"{severity_label} | {safe_env}",
+        bg_color="#f0fdf4" if is_recovery else "#fef2f2",
+        border_color=badge_border,
+        title_color=accent_color,
+        badge_bg=badge_bg,
+        badge_color=accent_color,
+        badge_border=badge_border,
+    )}
 
     <div class="content-section">
       <div class="card-box">
@@ -984,3 +1092,132 @@ Error Summary:
         "html_content": html_content,
         "text_content": text_content.strip(),
     }
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 8. SAMPLE PREVIEW RENDERER & GENERATOR FOR ALL 4 (+1) EMAIL TYPES
+# ─────────────────────────────────────────────────────────────────────────────
+
+def render_email_preview_by_type(mail_type: str, browser_safe: bool = True) -> Dict[str, str]:
+    """
+    Renders a realistic preview of any portal email type:
+    'onboarding', 'rfq', 'accepted', 'rejected', 'alert', 'quote_ack', 'password_reset'.
+    """
+    from types import SimpleNamespace
+    from app.core import config
+
+    key = (mail_type or "rfq").strip().lower()
+    sample_app = SimpleNamespace(
+        applicationId=1042,
+        customerName="Maharashtra State Electricity Distribution Co. Ltd.",
+        category="Government / Utility",
+        businessCategory="Utility Bill Payments",
+        avgTransactionSize=1850.0,
+        avgTransactionYearly=450000,
+        totalAnnualTransaction=832500000.0,
+        isNegotiationRequested=False,
+        negotiationRemarks="",
+        currentQuoteVersion=1,
+    )
+    sample_projs = [
+        {"isIB": False, "transactionType": "UPI", "transactionCount": 250000, "transactionValue": 350000000},
+        {"isIB": False, "transactionType": "Debit Card", "transactionCount": 90000, "transactionValue": 210000000},
+        {"isIB": False, "transactionType": "Credit Card", "transactionCount": 60000, "transactionValue": 165000000},
+        {"isIB": False, "transactionType": "Net Banking", "transactionCount": 50000, "transactionValue": 107500000},
+    ]
+    agg_portal = getattr(config, "AGGREGATOR_PORTAL_URL", "http://localhost:5174")
+    admin_portal = getattr(config, "PORTAL_BASE_URL", "http://localhost:5173")
+
+    if key in ("onboarding", "1", "aggregator_onboarding"):
+        rendered = render_aggregator_onboarding_email(
+            aggregator_name="BillDesk Payment Services",
+            contact_person="Rajesh Sharma",
+            email="partner.ops@billdesk-example.in",
+            temp_password="Cbi@Temp#2026!94",
+            portal_url=agg_portal,
+        )
+    elif key in ("rfq", "2", "quote_request", "request_for_quote"):
+        rendered = render_quote_request_email(
+            aggregator_name="BillDesk Payment Services",
+            contact_person="Rajesh Sharma",
+            application=sample_app,
+            end_date_str="2026-12-15T18:00:00Z",
+            portal_url=agg_portal,
+            projections=sample_projs,
+        )
+    elif key in ("accepted", "3a", "quote_accepted", "po"):
+        rendered = render_po_issuance_email(
+            aggregator_name="BillDesk Payment Services",
+            contact_person="Rajesh Sharma",
+            application=sample_app,
+            po_data={},
+            portal_url=agg_portal,
+        )
+    elif key in ("rejected", "3b", "quote_rejected", "regret"):
+        rendered = render_quote_regret_email(
+            aggregator_name="Razorpay Software Pvt Ltd",
+            contact_person="Ananya Verma",
+            application=sample_app,
+            portal_url=agg_portal,
+        )
+    elif key in ("alert", "4", "system_alert", "crash", "db_down"):
+        rendered = render_system_incident_email(
+            incident_type="DB_DOWN",
+            component="Oracle Primary Database",
+            error_summary="ORA-12541: TNS:no listener — primary database connection probe failed.",
+            environment=getattr(config, "MODE", "PROD"),
+            endpoint="HealthWatchdog / Background Probe",
+            db_target="oracle+oracledb://PAWS_USER:******@localhost:1521/?service_name=XEPDB1",
+            traceback_text="sqlalchemy.exc.OperationalError: (oracledb.exceptions.OperationalError) DPY-6005: cannot connect to database",
+            portal_url=admin_portal,
+        )
+    elif key in ("quote_ack", "5", "quote_submitted"):
+        rendered = render_quote_submitted_confirmation_email(
+            aggregator_name="BillDesk Payment Services",
+            contact_person="Rajesh Sharma",
+            application=sample_app,
+            sum_of_rate=1.45,
+        )
+    elif key in ("password_reset", "security"):
+        rendered = render_password_reset_confirmation_email(
+            aggregator_name="BillDesk Payment Services",
+            contact_person="Rajesh Sharma",
+            email="partner.ops@billdesk-example.in",
+        )
+    else:
+        raise ValueError(f"Unsupported mail preview type: {mail_type}")
+
+    if browser_safe:
+        rendered = dict(rendered)
+        rendered["html_content"] = embed_logo_for_browser_preview(rendered["html_content"])
+    return rendered
+
+
+def generate_all_email_samples(output_dir: Optional[str] = None) -> Dict[str, str]:
+    """
+    Generates standalone browser-viewable HTML samples for all mail types in
+    backend/sent_emails/samples/ (or custom output_dir) and returns {key: file_path}.
+    """
+    from pathlib import Path
+
+    target_dir = Path(output_dir) if output_dir else (Path(__file__).resolve().parents[2] / "sent_emails" / "samples")
+    target_dir.mkdir(parents=True, exist_ok=True)
+
+    mapping = {
+        "onboarding": "1_aggregator_onboarding.html",
+        "rfq": "2_request_for_quote.html",
+        "accepted": "3a_quote_accepted.html",
+        "rejected": "3b_quote_rejected.html",
+        "alert": "4_system_down_alert.html",
+        "quote_ack": "5_quote_submitted_ack.html",
+    }
+    generated: Dict[str, str] = {}
+    for mail_key, filename in mapping.items():
+        rendered = render_email_preview_by_type(mail_key, browser_safe=True)
+        out_path = target_dir / filename
+        with open(out_path, "w", encoding="utf-8") as f:
+            f.write(f"<!-- SUBJECT: {rendered['subject']} -->\n")
+            f.write(rendered["html_content"])
+        generated[mail_key] = str(out_path)
+    return generated
+

@@ -25,7 +25,7 @@ from app.core.aggregator_security import (
     create_aggregator_access_token,
     decode_aggregator_token
 )
-from app.services.email_service import EmailService
+from app.services.email_service import EmailService, snapshot_application
 from app.api.routes.notifications import create_notification
 
 logger = logging.getLogger(__name__)
@@ -645,14 +645,15 @@ def submit_quote(
     except Exception as e:
         logger.warning(f"Failed to create CO notification: {e}")
 
-    # 5. Dispatch confirmation email to Aggregator in background
+    # 5. Dispatch confirmation email to Aggregator in background (use detached snapshot)
     try:
+        app_snapshot = snapshot_application(app)
         background_tasks.add_task(
             EmailService.send_quote_submitted_confirmation_email,
             aggregator_name=agg_name,
             contact_person=current_aggregator.contactPersonName,
             email=current_aggregator.email,
-            application=app,
+            application=app_snapshot,
             sum_of_rate=payload.sumOfRate
         )
     except Exception as e:

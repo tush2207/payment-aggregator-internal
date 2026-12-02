@@ -24,7 +24,7 @@ from app.schemas.schemas import (
     PaymentAggregatorUpdate,
     AggregatorAuditLogResponse
 )
-from app.services.email_service import EmailService
+from app.services.email_service import EmailService, snapshot_application, snapshot_projections
 from app.api.routes.notifications import create_notification
 from app.core.aggregator_security import generate_strong_password, hash_password
 from app.utils.helpers import get_user_identifier, normalize_mobile_no
@@ -528,23 +528,27 @@ def create_paymentAggregator(
                     ):
                         agg_custom_data["recipient_name"] = per_agg_recipient
 
-                    # Queue email dispatch task in background
+                    # Queue email dispatch task in background using detached snapshots
                     if recipients:
                         dispatched_recipients.append({
                             "aggregatorName": agg_name,
                             "email": ", ".join(recipients),
                             "contactPerson": contact_person
                         })
-                        dispatch_projs = agg_custom_data.get("projections") or [p for p in unique_base_projections if not getattr(p, "isIB", False)]
+                        raw_projs = agg_custom_data.get("projections") or [p for p in unique_base_projections if not getattr(p, "isIB", False)]
+                        app_snapshot = snapshot_application(app)
+                        projs_snapshot = snapshot_projections(raw_projs)
+                        if "projections" in agg_custom_data:
+                            agg_custom_data["projections"] = projs_snapshot
                         try:
                             background_tasks.add_task(
                                 EmailService.send_quote_request_email,
                                 aggregator_name=agg_name,
                                 aggregator_email=recipients,
                                 contact_person=contact_person,
-                                application=app,
+                                application=app_snapshot,
                                 end_date_str=str(agg_entry.endDate) if agg_entry.endDate else None,
-                                projections=dispatch_projs,
+                                projections=projs_snapshot,
                                 custom_data=agg_custom_data
                             )
                         except Exception as e:
@@ -569,39 +573,6 @@ def create_paymentAggregator(
         db.refresh(aggregator)
 
     return db_objects
-
-@router.post('/api/test-email')
-def test_email_endpoint(
-    data: dict,
-    background_tasks: BackgroundTasks,
-    db: Session = Depends(get_db),
-    current_user: Any = Depends(get_current_user)
-):
-    test_to = data.get("to_email")
-    app_id = data.get("applicationId")
-
-    app = db.query(ApplicationsInDB).filter(ApplicationsInDB.applicationId == app_id).first() if app_id else None
-    projections = db.query(ProjectionDetailsInDB).filter(
-        and_(ProjectionDetailsInDB.applicationId == app_id, ProjectionDetailsInDB.isIB == False)
-    ).all() if app_id else []
-
-    if not test_to:
-        raise HTTPException(status_code=400, detail="Recipient email is required.")
-
-    res = EmailService.send_quote_request_email(
-        aggregator_name="Test Aggregator Partner",
-        aggregator_email=test_to,
-        contact_person="Partner Representative",
-        application=app,
-        end_date_str="2026-08-30T18:30:00.000Z",
-        projections=projections
-    )
-
-    return {
-        "status": "success" if res else "failed",
-        "message": f"Test email dispatched to {test_to}",
-        "recipient": test_to
-    }
 
 @router.get('/api/all-payment-aggregator/{applicationId}')  
 @router.get('/all-payment-aggregator/{applicationId}')  
@@ -787,12 +758,14 @@ def update_paymentAggregator(applicationId: int, aggregatorId: int, new_PaymentA
 
 
 # --- Test Email Dispatch Endpoint ---
+from types import SimpleNamespace
 from pydantic import BaseModel
-from typing import Optional
 from app.core import config
+from app.services.email_templates import render_quote_request_email
 
 class TestEmailRequest(BaseModel):
-    toEmail: str
+    toEmail: Optional[str] = None
+    to_email: Optional[str] = None
     recipientName: Optional[str] = "Partner POC"
     applicationId: Optional[int] = None
     aggregatorName: Optional[str] = "Payment Aggregator"
@@ -800,43 +773,81 @@ class TestEmailRequest(BaseModel):
 @router.post('/api/test-email')
 def test_email_dispatch(payload: TestEmailRequest, db: Session = Depends(get_db), current_user: Any = Depends(get_current_user)):
     try:
-        to_email = payload.toEmail.strip() if payload.toEmail else ""
+        raw_to = payload.toEmail or payload.to_email or ""
+        to_email = raw_to.strip()
         if not to_email:
-            raise HTTPException(status_code=400, detail="Recipient email address is required.")
+            raise HTTPException(status_code=400, detail="Recipient email address (toEmail) is required.")
 
-        # Find sample or specified application from DB
+        # Find specified or sample application from DB; fall back to sample object if DB has none yet
         app = None
         if payload.applicationId:
             app = db.query(ApplicationsInDB).filter(ApplicationsInDB.applicationId == payload.applicationId).first()
         if not app:
             app = db.query(ApplicationsInDB).filter(ApplicationsInDB.isDeleted == False).first()
 
-        # If no application exists in DB, raise 404
-        if not app:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="No active application found in database for email dispatch."
+        app_ctx = snapshot_application(app) if app else SimpleNamespace(
+            applicationId=payload.applicationId or 0,
+            customerName="Diagnostic Test Merchant",
+            category="Commercial",
+            businessCategory="E-Commerce",
+            avgTransactionSize=1000,
+            avgTransactionYearly=12000,
+            totalAnnualTransaction=12000000,
+            isNegotiationRequested=False,
+            negotiationRemarks="",
+            currentQuoteVersion=1,
+        )
+
+        projections = []
+        if app and getattr(app, "applicationId", None):
+            projections = snapshot_projections(
+                db.query(ProjectionDetailsInDB).filter(
+                    and_(ProjectionDetailsInDB.applicationId == app.applicationId, ProjectionDetailsInDB.isIB == False)
+                ).all()
             )
 
-        success = EmailService.send_quote_request_email(
+        portal_url = getattr(config, "AGGREGATOR_PORTAL_URL", None) or config.PORTAL_BASE_URL
+        rendered = render_quote_request_email(
             aggregator_name=payload.aggregatorName or "Test Payment Aggregator",
-            aggregator_email=to_email,
             contact_person=payload.recipientName or "Partner POC",
-            application=app,
-            end_date_str=datetime.now(timezone.utc).strftime("%Y-%m-%dT23:59:59.000Z")
+            application=app_ctx,
+            end_date_str=datetime.now(timezone.utc).strftime("%Y-%m-%dT23:59:59.000Z"),
+            portal_url=portal_url,
+            projections=projections,
         )
+
+        result = EmailService.send_email_with_status(
+            to_emails=to_email,
+            subject=rendered["subject"],
+            html_content=rendered["html_content"],
+            text_content=rendered["text_content"],
+        )
+        success = bool(result.get("success"))
+        used_host = result.get("host") or config.SMTP_HOST
 
         return {
             "success": success,
-            "message": f"Test quotation request email dispatched successfully to {to_email}" if success else f"Unable to reach SMTP server ({config.SMTP_HOST}:{config.SMTP_PORT}). Check your credentials in backend/.env.",
+            "status": "success" if success else "failed",
+            "mocked": bool(result.get("mocked")),
+            "message": (
+                f"Test quotation request email dispatched successfully to {to_email} via {used_host}:{config.SMTP_PORT}"
+                if success
+                else f"Failed to send email via Bank SMTP relay ({config.SMTP_HOST}:{config.SMTP_PORT}). {result.get('error') or 'Check relay host/port and network reachability in backend/.env.'}"
+            ),
             "recipient": to_email,
             "smtpHost": config.SMTP_HOST,
+            "smtpFallbackHost": getattr(config, "SMTP_FALLBACK_HOST", ""),
             "smtpPort": config.SMTP_PORT,
-            "emailEnabled": config.EMAIL_ENABLED
+            "smtpUseTls": getattr(config, "SMTP_USE_TLS", False),
+            "emailEnabled": config.EMAIL_ENABLED,
+            "error": result.get("error"),
         }
+    except HTTPException:
+        raise
     except Exception as e:
         return JSONResponse(
             status_code=500,
-            content={"success": False, "message": f"Test email dispatch failed: {str(e)}"}
+            content={"success": False, "status": "failed", "message": f"Test email dispatch failed: {str(e)}"}
         )
+
 

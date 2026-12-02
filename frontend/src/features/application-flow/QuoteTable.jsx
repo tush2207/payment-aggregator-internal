@@ -517,7 +517,7 @@ const QuoteTable = ({
       if (res?.data?.status === 'success' || res?.status === 'success') {
         successNotification(res?.data?.message || res?.message || `Quotation email resent to ${aggregatorName} successfully!`);
       } else {
-        errorNotification(res?.data?.message || res?.message || "Email queued. Please verify SMTP credentials in .env.");
+        errorNotification(res?.data?.message || res?.message || "Email dispatch failed. Please verify SMTP relay configuration in .env.");
       }
     } catch (err) {
       console.error("[ERROR] Failed to resend quote email:", err);

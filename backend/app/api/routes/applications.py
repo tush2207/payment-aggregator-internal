@@ -751,21 +751,29 @@ def _background_outcome_email_worker(application_id: int, agg_name: str, agg_ema
             return
 
         # 1. Dispatch PO Award / Acceptance email to finalized aggregator
-        EmailService.send_po_issuance_email(
+        po_sent = EmailService.send_po_issuance_email(
             aggregator_name=agg_name,
             aggregator_email=str(agg_email).strip(),
             contact_person=contact_person,
             application=app,
             po_data=po_details
         )
+        app.poMailStatus = "SENT" if po_sent else "FAILED"
+        if po_sent:
+            app.poMailSentAt = datetime.now()
+            app.poMailRecipient = str(agg_email).strip()
         try:
             create_audit_entry(
                 db,
-                action="PO_MAIL_DISPATCHED",
+                action="PO_MAIL_DISPATCHED" if po_sent else "PO_MAIL_FAILED",
                 applicationId=application_id,
                 stage="PO Details",
                 performedBy="System / Final Approval Trigger",
-                details=f"PO notification successfully emailed to finalized vendor {agg_name} ({agg_email})"
+                details=(
+                    f"PO notification successfully emailed to finalized vendor {agg_name} ({agg_email})"
+                    if po_sent
+                    else f"PO notification email FAILED for finalized vendor {agg_name} ({agg_email}). Check SMTP relay logs."
+                )
             )
             db.commit()
         except Exception as audit_err:
@@ -774,7 +782,7 @@ def _background_outcome_email_worker(application_id: int, agg_name: str, agg_ema
         # 2. Dispatch non-selection regret emails to all other competing aggregators
         for other in other_aggregators_data:
             try:
-                EmailService.send_quote_regret_email(
+                reg_sent = EmailService.send_quote_regret_email(
                     aggregator_name=other["name"],
                     aggregator_email=other["email"],
                     contact_person=other.get("contact", ""),
@@ -782,14 +790,21 @@ def _background_outcome_email_worker(application_id: int, agg_name: str, agg_ema
                 )
                 create_audit_entry(
                     db,
-                    action="QUOTE_REGRET_EMAIL_DISPATCHED",
+                    action="QUOTE_REGRET_EMAIL_DISPATCHED" if reg_sent else "QUOTE_REGRET_EMAIL_FAILED",
                     applicationId=application_id,
                     stage="Final Approval",
                     performedBy="System / Final Approval Trigger",
-                    details=f"Non-selection regret notification emailed to {other['name']} ({other['email']})"
+                    details=(
+                        f"Non-selection regret notification emailed to {other['name']} ({other['email']})"
+                        if reg_sent
+                        else f"Non-selection regret email FAILED for {other['name']} ({other['email']}). Check SMTP relay logs."
+                    )
                 )
                 db.commit()
-                print(f"[REGRET EMAIL] Sent regret notification to {other['name']} ({other['email']})")
+                if reg_sent:
+                    print(f"[REGRET EMAIL] Sent regret notification to {other['name']} ({other['email']})")
+                else:
+                    print(f"[REGRET EMAIL ERROR] Failed to send regret notification to {other['name']} ({other['email']})")
             except Exception as reg_err:
                 print(f"[REGRET EMAIL DISPATCH ERROR] {reg_err}")
 
@@ -876,9 +891,8 @@ def dispatch_po_email_to_vendor(application_id: int, db: Session, force: bool = 
             "contact": target_contact
         })
 
-    # Update app record status immediately
-    app.poMailStatus = "SENT"
-    app.poMailSentAt = datetime.now()
+    # Mark queued until background worker updates final SENT / FAILED status
+    app.poMailStatus = "QUEUED"
     app.poMailRecipient = str(agg_email).strip()
     db.commit()
 
@@ -1793,7 +1807,7 @@ def resend_quote_email(
     if not sent:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Quotation request email delivery failed to {recipients_str}. Please verify SMTP settings in .env and recipient addresses."
+            detail=f"Quotation request email delivery failed to {recipients_str}. Please verify Bank SMTP relay settings (SMTP_HOST/SMTP_PORT/SMTP_FROM_EMAIL) in backend/.env and relay reachability."
         )
 
     return {
@@ -2247,7 +2261,7 @@ def resend_po_email(id: int, db: Session = Depends(get_db), current_user: User =
             detail="Failed to dispatch outcome emails to aggregators. Please verify SMTP settings and recipient addresses."
         )
     return {
-        "message": f"Outcome emails dispatched successfully: Acceptance email sent to finalized aggregator ({app.poMailRecipient}), rejection notices sent to competing aggregators.",
+        "message": f"Outcome emails queued for SMTP relay dispatch: Acceptance email to finalized aggregator ({app.poMailRecipient}), rejection notices to competing aggregators.",
         "poMailStatus": app.poMailStatus,
         "poMailSentAt": app.poMailSentAt,
         "poMailRecipient": app.poMailRecipient,

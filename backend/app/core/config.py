@@ -89,23 +89,54 @@ ROLE_SWITCHER_USERS: list = [u.strip() for u in _raw_role_switcher_users.split("
 _raw_read_only_users = os.getenv("READ_ONLY_USERS", "")
 READ_ONLY_USERS: list = [u.strip() for u in _raw_read_only_users.split(",") if u.strip()]
 
+def _env_bool(name: str, default: str = "True") -> bool:
+    return os.getenv(name, default).strip().lower() in ("true", "1", "t", "yes", "y")
+
+
 # ─────────────────────────────────────────────────────────────────────────────
-# 4. EMAIL & SMTP NOTIFICATION DISPATCH SERVICE
+# 4. EMAIL & SMTP NOTIFICATION DISPATCH SERVICE (Passwordless Bank SMTP Relay)
 # ─────────────────────────────────────────────────────────────────────────────
-# Set to False to mock email dispatch in console; True to send real SMTP emails
-ENABLE_MAIL: bool = os.getenv("ENABLE_MAIL", os.getenv("EMAIL_ENABLED", "True")).lower() in ("true", "1", "t", "yes", "y")
+# Master toggle: set to False to capture local preview without sending via SMTP
+ENABLE_MAIL: bool = _env_bool("ENABLE_MAIL", os.getenv("EMAIL_ENABLED", "True"))
 EMAIL_ENABLED: bool = ENABLE_MAIL
 
-SMTP_HOST: str = os.getenv("SMTP_HOST", "email.centralbankofindia.org.in")
-SMTP_FALLBACK_HOST: str = os.getenv("SMTP_FALLBACK_HOST", "10.16.33.177")
+SMTP_HOST: str = os.getenv("SMTP_HOST", "email.centralbankofindia.org.in").strip()
+SMTP_FALLBACK_HOST: str = os.getenv("SMTP_FALLBACK_HOST", "10.16.33.177").strip()
 SMTP_PORT: int = int(os.getenv("SMTP_PORT", "25"))
-SMTP_USER: str = os.getenv("SMTP_USER", "paws_notifiy@centralbankofindia.org.in")
-SMTP_PASSWORD: str = os.getenv("SMTP_PASSWORD", "")
-SMTP_FROM_EMAIL: str = os.getenv("SMTP_FROM_EMAIL", "paws_notifiy@centralbankofindia.org.in")
-SMTP_FROM_NAME: str = os.getenv("SMTP_FROM_NAME", "Central Bank of India - Payment Aggregator Portal")
+SMTP_USE_TLS: bool = _env_bool("SMTP_USE_TLS", "False")
+SMTP_TLS_VERIFY: bool = _env_bool("SMTP_TLS_VERIFY", "False")
+SMTP_TIMEOUT: int = max(3, int(os.getenv("SMTP_TIMEOUT", "15")))
+
+# Default global fallback sender
+SMTP_FROM_EMAIL: str = os.getenv("SMTP_FROM_EMAIL", "paws_notifiy@centralbankofindia.org.in").strip()
+SMTP_FROM_NAME: str = os.getenv("SMTP_FROM_NAME", "Central Bank of India - Payment Aggregator Portal").strip()
+
+# Dedicated per-mail-type sender email & display name (each falls back to SMTP_FROM_EMAIL/NAME)
+MAIL_ONBOARDING_FROM_EMAIL: str = os.getenv("MAIL_ONBOARDING_FROM_EMAIL", "").strip() or SMTP_FROM_EMAIL
+MAIL_ONBOARDING_FROM_NAME: str = os.getenv("MAIL_ONBOARDING_FROM_NAME", "").strip() or "Central Bank of India - Aggregator Onboarding"
+
+MAIL_RFQ_FROM_EMAIL: str = os.getenv("MAIL_RFQ_FROM_EMAIL", "").strip() or SMTP_FROM_EMAIL
+MAIL_RFQ_FROM_NAME: str = os.getenv("MAIL_RFQ_FROM_NAME", "").strip() or "Central Bank of India - RFQ & Commercial Desk"
+
+MAIL_OUTCOME_FROM_EMAIL: str = os.getenv("MAIL_OUTCOME_FROM_EMAIL", "").strip() or SMTP_FROM_EMAIL
+MAIL_OUTCOME_FROM_NAME: str = os.getenv("MAIL_OUTCOME_FROM_NAME", "").strip() or "Central Bank of India - Quote & PO Desk"
+
+MAIL_ALERT_FROM_EMAIL: str = os.getenv("MAIL_ALERT_FROM_EMAIL", "").strip() or SMTP_FROM_EMAIL
+MAIL_ALERT_FROM_NAME: str = os.getenv("MAIL_ALERT_FROM_NAME", "").strip() or "Central Bank of India - PAPG System Monitor"
+
+# Granular per-mail & application-flow enable / disable flags
+ENABLE_AGGREGATOR_ONBOARDING_MAIL: bool = _env_bool("ENABLE_AGGREGATOR_ONBOARDING_MAIL", "True")
+ENABLE_AGGREGATOR_RESET_CREDENTIALS_MAIL: bool = _env_bool("ENABLE_AGGREGATOR_RESET_CREDENTIALS_MAIL", "True")
+ENABLE_AGGREGATOR_PASSWORD_CHANGED_MAIL: bool = _env_bool("ENABLE_AGGREGATOR_PASSWORD_CHANGED_MAIL", "True")
+
+ENABLE_RFQ_MAIL: bool = _env_bool("ENABLE_RFQ_MAIL", "True")
+ENABLE_RFQ_RESEND_MAIL: bool = _env_bool("ENABLE_RFQ_RESEND_MAIL", "True")
+ENABLE_QUOTE_SUBMITTED_ACK_MAIL: bool = _env_bool("ENABLE_QUOTE_SUBMITTED_ACK_MAIL", "True")
+ENABLE_QUOTE_ACCEPTED_MAIL: bool = _env_bool("ENABLE_QUOTE_ACCEPTED_MAIL", "True")
+ENABLE_QUOTE_REJECTED_MAIL: bool = _env_bool("ENABLE_QUOTE_REJECTED_MAIL", "True")
 
 # DEV Test Email Routing (Safely redirects outbound emails to test email for dev & staging QA)
-DEV_EMAIL_OVERRIDE: bool = os.getenv("DEV_EMAIL_OVERRIDE", "False").lower() in ("true", "1", "t", "yes", "y")
+DEV_EMAIL_OVERRIDE: bool = _env_bool("DEV_EMAIL_OVERRIDE", "False")
 DEV_TEST_EMAIL: str = os.getenv("DEV_TEST_EMAIL", "").strip()
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -148,7 +179,8 @@ if (E2E_PAYLOAD_ENCRYPTION_ENABLED or DATA_ENCRYPTION_ENABLED) and not ENCRYPTIO
 # ─────────────────────────────────────────────────────────────────────────────
 # 7. SYSTEM HEALTH, DB OUTAGE & APPLICATION CRASH ALERTING (DEV, UAT & PROD)
 # ─────────────────────────────────────────────────────────────────────────────
-SYSTEM_ALERTS_ENABLED: bool = os.getenv("SYSTEM_ALERTS_ENABLED", "True").lower() in ("true", "1", "t", "yes", "y")
+SYSTEM_ALERTS_ENABLED: bool = _env_bool("SYSTEM_ALERTS_ENABLED", "True")
+ENABLE_SYSTEM_DOWN_ALERT_MAIL: bool = _env_bool("ENABLE_SYSTEM_DOWN_ALERT_MAIL", "True")
 
 _raw_alert_recipients = os.getenv("ALERT_RECIPIENT_EMAILS", "").strip()
 ALERT_RECIPIENT_EMAILS: list = [e.strip() for e in _raw_alert_recipients.split(",") if e.strip()]
