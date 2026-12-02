@@ -60,6 +60,7 @@ def read_employees(
 
     emp_id_str = str(employee.EmployeeId).strip()
     is_admin = emp_id_str in config.ADMIN_USERS or role in ("ADMIN", "CO")
+    can_switch_role = emp_id_str in getattr(config, "ROLE_SWITCHER_USERS", [])
 
     response_dict = {
         "employeeName": employee.Name,
@@ -80,6 +81,8 @@ def read_employees(
         "designation": employee.Designation,
         "deptCd": employee.deptCd,
         "isAdmin": is_admin,
+        "canSwitchRole": can_switch_role,
         "adminUsers": config.ADMIN_USERS,
+        "roleSwitcherUsers": getattr(config, "ROLE_SWITCHER_USERS", []),
     }
     return response_dict

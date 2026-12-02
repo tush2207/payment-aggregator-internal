@@ -8,19 +8,24 @@ export const isPassword = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*()_+\-=[
 
 export const isAlphaNumeric = (str) => /^[a-z0-9]+$/i.test(str);
 
-export const loginSchema = Yup.object().shape({
-  username: Yup.string()
-    .trim()
-    .matches(/^[a-zA-Z0-9._-]{4,20}$/,
-      "Username must be 4–20 characters and can only contain letters, numbers, dots, underscores, or hyphens."
-    )
-    .required("Username is required"),
+export const getLoginSchema = (isDevOrUat = false) =>
+  Yup.object().shape({
+    username: Yup.string()
+      .trim()
+      .matches(/^[a-zA-Z0-9._-]{4,20}$/,
+        "Username must be 4–20 characters and can only contain letters, numbers, dots, underscores, or hyphens."
+      )
+      .required("Username is required"),
 
-  password: Yup.string()
-    .required("Password is required")
-    .min(8, "Password must be at least 8 characters")
-    .max(32, "Password cannot exceed 32 characters")
-});
+    password: isDevOrUat
+      ? Yup.string().notRequired()
+      : Yup.string()
+          .required("Password is required")
+          .min(8, "Password must be at least 8 characters")
+          .max(32, "Password cannot exceed 32 characters")
+  });
+
+export const loginSchema = getLoginSchema(false);
 
 export const applicationFormSchema = (user_role) => {
   return Yup.object().shape({

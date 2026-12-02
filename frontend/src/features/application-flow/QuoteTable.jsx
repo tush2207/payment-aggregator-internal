@@ -16,10 +16,6 @@ import {
   CircularProgress,
   Stack,
   Chip,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
   Grid,
   Divider
 } from "@mui/material";
@@ -31,6 +27,7 @@ import {
   PROJECTION_CAL_DETAILS,
   user_Id
 } from "&src/constants/PaymentAggregratorConstant";
+import DialogWithHeader from "&src/components/Dialog/DialogWithHeader";
 import usePOGenerator from "&src/hooks/usePOGenerator";
 import aggregatorByApplication from "&src/services/aggregatorByApplication";
 import aggregatorProjections from "&src/services/aggregatorProjections";
@@ -841,77 +838,48 @@ const QuoteTable = ({
   };
   // ---------------------- Render ----------------------
   const renderFullScreenDialog = () => (
-    <Dialog
+    <DialogWithHeader
       fullScreen
       open={isFullScreen}
       onClose={() => {
         setIsFullScreen(false);
         if (onCloseModal) onCloseModal();
       }}
-      PaperProps={{
-        sx: { bgcolor: "#f8fafc" }
-      }}
+      showCloseButton={false}
+      headerText={`Quotation & Projection Details — ${aggregatorName}`}
+      subtitle={`Application ID: #${applicationId} | Customer: ${applicationDetails?.customerName || applicationDetails?.merchantName || "Merchant"} | Avg Annual Txns: ${formatNumber(applicationDetails?.avgTransactionYearly)} | Total Deposit: ₹ ${formatNumber(applicationDetails?.aggregateDepositAmt || applicationDetails?.totalAnnualTransaction)}`}
+      PaperProps={{ sx: { bgcolor: "#f8fafc" } }}
+      contentSx={{ p: 3, bgcolor: "#f8fafc" }}
+      headerRight={
+        <>
+          <RoleBasedActions isHeader={true} />
+          <Button
+            variant="contained"
+            size="small"
+            startIcon={<Close sx={{ fontSize: 18 }} />}
+            onClick={() => {
+              setIsFullScreen(false);
+              if (onCloseModal) onCloseModal();
+            }}
+            sx={{
+              bgcolor: "#ffffff !important",
+              color: "#0E4F8D !important",
+              fontWeight: 800,
+              fontSize: "12px",
+              textTransform: "none",
+              borderRadius: "6px",
+              boxShadow: "0 2px 6px rgba(0,0,0,0.2)",
+              "&:hover": { bgcolor: "#f1f5f9 !important", color: "#0B3D6D !important" }
+            }}
+          >
+            Exit View
+          </Button>
+        </>
+      }
     >
       {(loading || poLoading) && <FullScreenLoader message="Processing and synchronizing quotation details..." />}
-      <Box sx={{ display: "flex", flexDirection: "column", height: "100vh" }}>
-        {/* Top Header Bar */}
-        <Box
-          sx={{
-            background: "linear-gradient(90deg, #176FC1 0%, #135FA6 40%, #9B0A2E 80%, #CE0F3E 100%)",
-            color: "#ffffff",
-            px: 3,
-            py: 1.8,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            boxShadow: "0 4px 20px rgba(0, 0, 0, 0.25)",
-            borderBottom: "3px solid #CE0F3E",
-            zIndex: 10,
-            flexWrap: "wrap",
-            gap: 1.5
-          }}
-        >
-          <Box display="flex" alignItems="center" gap={2} flexWrap="wrap">
-            <Box>
-              <Typography variant="subtitle1" fontWeight={800} sx={{ color: "#ffffff !important", letterSpacing: "0.3px", fontSize: "16px" }}>
-                Quotation & Projection Details — {aggregatorName}
-              </Typography>
-              <Typography variant="caption" sx={{ color: "rgba(255,255,255,0.9) !important", display: "block", fontSize: "11.5px", mt: 0.2 }}>
-                Application ID: #{applicationId} | Customer: {applicationDetails?.customerName || applicationDetails?.merchantName || "Merchant"} | Avg Annual Txns: {formatNumber(applicationDetails?.avgTransactionYearly)} | Total Deposit: ₹ {formatNumber(applicationDetails?.aggregateDepositAmt || applicationDetails?.totalAnnualTransaction)}
-              </Typography>
-            </Box>
-
-          </Box>
-
-          <Box display="flex" alignItems="center" gap={1.5} flexWrap="wrap">
-            <RoleBasedActions isHeader={true} />
-            <Button
-              variant="contained"
-              size="small"
-              startIcon={<Close sx={{ fontSize: 18 }} />}
-              onClick={() => {
-                setIsFullScreen(false);
-                if (onCloseModal) onCloseModal();
-              }}
-              sx={{
-                bgcolor: "#ffffff !important",
-                color: "#0E4F8D !important",
-                fontWeight: 800,
-                fontSize: "12px",
-                textTransform: "none",
-                borderRadius: "6px",
-                boxShadow: "0 2px 6px rgba(0,0,0,0.2)",
-                "&:hover": { bgcolor: "#f1f5f9 !important", color: "#0B3D6D !important" }
-              }}
-            >
-              Exit View
-            </Button>
-          </Box>
-        </Box>
-
-        {/* Fullscreen Table Content */}
-        <Box sx={{ flex: 1, p: 3, overflow: "auto" }}>
-          <Paper elevation={2} sx={{ borderRadius: "8px", overflow: "hidden", border: "1px solid #cbd5e1" }}>
+      {/* Fullscreen Table Content */}
+      <Paper elevation={2} sx={{ borderRadius: "8px", overflow: "hidden", border: "1px solid #cbd5e1" }}>
             <TableContainer sx={{ maxHeight: "none", overflowX: "auto" }}>
               <Table size="medium" stickyHeader sx={{ width: "100%", tableLayout: "auto" }}>
                 <TableHead>
@@ -985,9 +953,7 @@ const QuoteTable = ({
               </Table>
             </TableContainer>
           </Paper>
-        </Box>
-      </Box>
-    </Dialog>
+    </DialogWithHeader>
   );
 
   const renderAuxiliaryModals = () => (

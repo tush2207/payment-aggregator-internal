@@ -2,12 +2,25 @@ import ApiUrls from '&src/services/apiUrls';
 import { getMethod, postMethod } from '&src/services/axiosConfig';
 
 const AuthServices = {
-  // ── Single DEV Login API (Matches bank-unified-portal /auth/dev-token) ──────
+  // ── Load UAT Role Selector from JSON-backed API (UAT/DEV only) ────────────
+  getUatRoles: async (config) => {
+    try {
+      return await getMethod(ApiUrls.UAT_ROLES, { bypassCache: true, ...config });
+    } catch (error) {
+      console.error(`Error in ${ApiUrls.UAT_ROLES}:`, error);
+      throw error;
+    }
+  },
+
+  // ── Single UAT/DEV Login API (/auth/dev-token) ─────────────────────────────
   devLogin: async (data = {}, config) => {
     try {
-      const pfId = data.pfId || data.username || "145538";
-      const role = data.role || "CO";
-      return await getMethod(`/auth/dev-token?pfId=${encodeURIComponent(pfId)}&role=${encodeURIComponent(role)}`, config);
+      const pfId = data.pfId || data.username || '';
+      const role = data.role || '';
+      const params = new URLSearchParams();
+      if (pfId) params.append('pfId', pfId);
+      if (role) params.append('role', role);
+      return await getMethod(`/auth/dev-token?${params.toString()}`, config);
     } catch (error) {
       console.error(`Error in /auth/dev-token:`, error);
       throw error;

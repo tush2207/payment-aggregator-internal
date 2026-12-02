@@ -8,10 +8,6 @@ import {
   Paper,
   Stack,
   Tooltip,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
   CircularProgress
 } from "@mui/material";
 import TextFieldLabel from '&src/components/Label';
@@ -25,9 +21,9 @@ import {
   InfoOutlined,
   CloudUploadRounded,
   Visibility,
-  OpenInNew,
-  Close
+  OpenInNew
 } from "@mui/icons-material";
+import DialogWithHeader from "&src/components/Dialog/DialogWithHeader";
 import { isBO, isRO, isZO } from "&src/constants/PaymentAggregratorConstant";
 import applicationServices from "&src/services/applications";
 import FullScreenLoader from '&src/components/feedback/FullScreenLoader';
@@ -694,142 +690,117 @@ const FileUploadOrView = ({
       )}
 
       {/* ── DOCUMENT PREVIEW MODAL ── */}
-      <Dialog
+      <DialogWithHeader
         open={previewOpen}
         onClose={handleClosePreview}
         maxWidth="md"
-        fullWidth
-        PaperProps={{
-          sx: {
-            borderRadius: "14px",
-            overflow: "hidden",
-            boxShadow: "0 20px 40px rgba(0,0,0,0.25)"
-          }
+        headerText={`${label} • Document Preview`}
+        subtitle={`File #${activeFileId} (PDF)`}
+        icon={<Visibility sx={{ fontSize: 22, color: "#ffffff", flexShrink: 0 }} />}
+        dividers
+        headerSx={{
+          py: 1.5,
+          px: 2.5,
+          background: "linear-gradient(90deg, #176FC1 0%, #135FA6 50%, #0E4F8D 100%)",
         }}
-      >
-        <DialogTitle
-          sx={{
-            py: 1.5,
-            px: 2.5,
-            background: "linear-gradient(90deg, #176FC1 0%, #135FA6 50%, #0E4F8D 100%)",
-            color: "#ffffff",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between"
-          }}
-        >
-          <Box display="flex" alignItems="center" gap={1.2}>
-            <Visibility sx={{ fontSize: 22, color: "#ffffff" }} />
-            <Box>
-              <Typography variant="subtitle1" fontWeight={700} color="#ffffff" lineHeight={1.2}>
-                {label} &bull; Document Preview
-              </Typography>
-              <Typography variant="caption" sx={{ color: "rgba(255,255,255,0.85)", fontSize: "11px" }}>
-                File #{activeFileId} (PDF)
-              </Typography>
-            </Box>
-          </Box>
-          <Box display="flex" alignItems="center" gap={1}>
+        headerRight={
+          <>
             <Tooltip title="Open in new window / tab" arrow>
-              <IconButton
-                size="small"
-                onClick={handleOpenInNewTab}
-                disabled={!previewUrl}
-                sx={{
-                  color: "#ffffff",
-                  bgcolor: "rgba(255, 255, 255, 0.15)",
-                  "&:hover": { bgcolor: "rgba(255, 255, 255, 0.3)" }
-                }}
-              >
-                <OpenInNew sx={{ fontSize: 18 }} />
-              </IconButton>
+              <span>
+                <IconButton
+                  size="small"
+                  onClick={handleOpenInNewTab}
+                  disabled={!previewUrl}
+                  aria-label="open in new window"
+                  sx={{
+                    color: "#ffffff",
+                    bgcolor: "rgba(255, 255, 255, 0.15)",
+                    borderRadius: "8px",
+                    "&:hover": { bgcolor: "rgba(255, 255, 255, 0.3)" }
+                  }}
+                >
+                  <OpenInNew sx={{ fontSize: 18 }} />
+                </IconButton>
+              </span>
             </Tooltip>
             <Tooltip title="Download document" arrow>
               <IconButton
                 size="small"
                 onClick={() => handleDownload(activeFileId)}
+                aria-label="download document"
                 sx={{
                   color: "#ffffff",
                   bgcolor: "rgba(255, 255, 255, 0.15)",
+                  borderRadius: "8px",
                   "&:hover": { bgcolor: "rgba(255, 255, 255, 0.3)" }
                 }}
               >
                 <Download sx={{ fontSize: 18 }} />
               </IconButton>
             </Tooltip>
-            <IconButton
+          </>
+        }
+        contentSx={{
+          p: 0,
+          height: "72vh",
+          maxHeight: "72vh",
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          bgcolor: "#f1f5f9"
+        }}
+        actionsSx={{ py: 1.2, px: 2.5, bgcolor: "#f8fafc", justifyContent: "space-between" }}
+        actions={
+          <>
+            <Button
               size="small"
+              variant="outlined"
+              startIcon={<Download sx={{ fontSize: 16 }} />}
+              onClick={() => handleDownload(activeFileId)}
+              sx={{ textTransform: "none", fontWeight: 600 }}
+            >
+              Download PDF
+            </Button>
+            <Button
+              size="small"
+              variant="contained"
               onClick={handleClosePreview}
               sx={{
-                color: "#ffffff",
-                bgcolor: "rgba(255, 255, 255, 0.15)",
-                "&:hover": { bgcolor: "rgba(255, 255, 255, 0.3)" }
+                textTransform: "none",
+                fontWeight: 600,
+                bgcolor: "#0E4F8D",
+                "&:hover": { bgcolor: "#0a3d6f" }
               }}
             >
-              <Close sx={{ fontSize: 18 }} />
-            </IconButton>
-          </Box>
-        </DialogTitle>
-        <DialogContent
-          dividers
-          sx={{
-            p: 0,
-            height: "72vh",
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            justifyContent: "center",
-            bgcolor: "#f1f5f9"
-          }}
-        >
-          {previewLoading ? (
-            <Box display="flex" flexDirection="column" alignItems="center" gap={1.5}>
-              <CircularProgress size={36} sx={{ color: "#0E4F8D" }} />
-              <Typography variant="body2" color="text.secondary" fontWeight={500}>
-                Loading {label} preview...
-              </Typography>
-            </Box>
-          ) : previewUrl ? (
-            <iframe
-              src={previewUrl}
-              title={`${label} Preview`}
-              style={{
-                width: "100%",
-                height: "100%",
-                border: "none"
-              }}
-            />
-          ) : (
-            <Typography variant="body2" color="error.main">
-              Unable to display document preview.
+              Close
+            </Button>
+          </>
+        }
+      >
+        {previewLoading ? (
+          <Box display="flex" flexDirection="column" alignItems="center" gap={1.5}>
+            <CircularProgress size={36} sx={{ color: "#0E4F8D" }} />
+            <Typography variant="body2" color="text.secondary" fontWeight={500}>
+              Loading {label} preview...
             </Typography>
-          )}
-        </DialogContent>
-        <DialogActions sx={{ py: 1.2, px: 2.5, bgcolor: "#f8fafc", justifyContent: "space-between" }}>
-          <Button
-            size="small"
-            variant="outlined"
-            startIcon={<Download sx={{ fontSize: 16 }} />}
-            onClick={() => handleDownload(activeFileId)}
-            sx={{ textTransform: "none", fontWeight: 600 }}
-          >
-            Download PDF
-          </Button>
-          <Button
-            size="small"
-            variant="contained"
-            onClick={handleClosePreview}
-            sx={{
-              textTransform: "none",
-              fontWeight: 600,
-              bgcolor: "#0E4F8D",
-              "&:hover": { bgcolor: "#0a3d6f" }
+          </Box>
+        ) : previewUrl ? (
+          <iframe
+            src={previewUrl}
+            title={`${label} Preview`}
+            style={{
+              width: "100%",
+              height: "100%",
+              border: "none"
             }}
-          >
-            Close
-          </Button>
-        </DialogActions>
-      </Dialog>
+          />
+        ) : (
+          <Typography variant="body2" color="error.main">
+            Unable to display document preview.
+          </Typography>
+        )}
+      </DialogWithHeader>
     </Grid>
   );
 };

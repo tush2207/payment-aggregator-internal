@@ -37,7 +37,7 @@ import SectionHeader from '&src/components/Headers/SectionHeader';
 import CommonKpiCards from '&src/components/common/CommonKpiCards';
 import DialogWithHeader from '&src/components/Dialog/DialogWithHeader';
 import ApplicationForm from '&src/features/payment-aggregator/ApplicationForm';
-import RoleBasedStepper from '&src/components/RoleBasedStepper';
+import RoleBasedStepper from '&src/features/application-flow/RoleBasedStepper';
 import FullScreenLoader from '&src/components/feedback/FullScreenLoader';
 import useStatusWiseAlert from '&src/components/feedback/ToastNotifications/useStatusWiseAlert';
 import { PAYMENT_AGGREGATOR_WORKFLOW } from '&src/constants/PaymentAggregratorConstant';
@@ -45,7 +45,7 @@ import { APPLICATION_ROUTES_URLS } from '&src/routes/routesConfig';
 import { selectUserRole, selectDialogOpen, openWorkflowDialog, fetchApplicationDetails } from '&src/store/applicationFlowSlice';
 import { exportApplicationsToExcel } from '&src/utils/excelExport';
 import applicationServices from '&src/services/applications';
-import { getCurrentFinancialYear } from '&src/utils';
+import { getCurrentFinancialYear, isUserReadOnly } from '&src/utils';
 
 export default function Dashboard() {
   const theme = useTheme();
@@ -124,7 +124,6 @@ export default function Dashboard() {
         regionId: reqRegionId,
         userRole: userRole,
       });
-      console.log(response, 'responseresponse')
 
       if (response && response.data) {
         const appList = response.data.data || response.data || [];
@@ -198,8 +197,7 @@ export default function Dashboard() {
     return counts;
   }, [applications]);
 
-  const currentUserId = sessionStorage.getItem('userId') || sessionStorage.getItem('user_id') || userDetails.employeeId || userDetails.pfNumber;
-  const isReadOnlyUser = String(currentUserId) === '115019';
+  const isReadOnlyUser = isUserReadOnly(userDetails);
 
   // Compute live KPI analytics for 6 statuses
   const kpiStats = useMemo(() => {

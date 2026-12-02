@@ -177,24 +177,47 @@ def init_db():
     """
     Ensures all 10 ORM models, sequences, table schemas,
     and migrations are verified and created with clear console feedback.
+    Dispatches an automated DB_DOWN incident alert if primary database is unreachable.
     """
     # Ensure all ORM models are registered with Base.metadata
     try:
         import app.model.models
-    except Exception as e:
+    except Exception:
         pass
+
+    db_label = "SQLite (paws.db)" if is_sqlite else "Oracle Database"
+    masked_target = _mask_connection_url(connection_url)
 
     if oracle_engine is None:
         print("[DATABASE] [ERROR] Cannot initialize tables: oracle_engine is None.")
+        try:
+            from app.services.alert_service import notify_db_down
+            notify_db_down(
+                component=db_label,
+                error="Primary database engine failed to initialize at application startup (oracle_engine is None).",
+                db_target=masked_target,
+                async_dispatch=True,
+            )
+        except Exception as alert_err:
+            logger.debug(f"Startup DB alert hook notice: {alert_err}")
         return
 
     # Test live connectivity
     is_healthy = check_oracle_health()
-    db_label = "SQLite (paws.db)" if is_sqlite else "Oracle Database"
     if is_healthy:
         print(f"[DATABASE] [OK] Connection test passed for {db_label}.")
     else:
         print(f"[DATABASE] [WARN] Connection test warning for {db_label}. Attempting initialization...")
+        try:
+            from app.services.alert_service import notify_db_down
+            notify_db_down(
+                component=db_label,
+                error=f"Primary database health probe failed during application startup ({db_label}).",
+                db_target=masked_target,
+                async_dispatch=True,
+            )
+        except Exception as alert_err:
+            logger.debug(f"Startup DB alert hook notice: {alert_err}")
 
     # 1. Initialize Oracle Sequences (Oracle only, safe on SQLite)
     sequences = [

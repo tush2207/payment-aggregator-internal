@@ -1,11 +1,6 @@
 import React, { useState } from 'react';
 import {
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
   Button,
-  IconButton,
   Stack,
   FormControl,
   InputLabel,
@@ -14,9 +9,9 @@ import {
   TextField,
   Alert,
   Typography,
-  Box,
 } from '@mui/material';
-import { Close, Add } from '@mui/icons-material';
+import { Add } from '@mui/icons-material';
+import DialogWithHeader from '&src/components/Dialog/DialogWithHeader';
 
 const PRESET_CHANNELS = [
   'Internet banking',
@@ -60,122 +55,96 @@ export const AddChannelModal = ({
   };
 
   return (
-    <Dialog
+    <DialogWithHeader
       open={open}
       onClose={onClose}
       maxWidth="xs"
-      fullWidth
-      PaperProps={{ sx: { borderRadius: '14px', overflow: 'hidden' } }}
+      headerText="Add Projection Channel"
+      icon={Add}
+      contentSx={{ p: 2.5, pt: 2 }}
+      actionsSx={{ p: 2, pt: 1.5 }}
+      actions={
+        <>
+          <Button onClick={onClose} color="inherit" sx={{ textTransform: 'none' }}>
+            Cancel
+          </Button>
+          <Button
+            variant="contained"
+            color="primary"
+            onClick={handleSubmit}
+            sx={{ textTransform: 'none', fontWeight: 700, borderRadius: '6px' }}
+          >
+            Add Channel
+          </Button>
+        </>
+      }
     >
-      <DialogTitle
-        sx={{
-          background: 'linear-gradient(90deg, #176FC1 0%, #135FA6 40%, #9B0A2E 80%, #CE0F3E 100%)',
-          backgroundColor: '#176FC1',
-          color: '#ffffff',
-          fontWeight: 700,
-          fontSize: '1.05rem',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          py: 1.8,
-          px: 2.5,
-          boxShadow: '0 4px 20px rgba(0, 0, 0, 0.25)',
-          borderBottom: '3px solid #CE0F3E',
-        }}
-      >
-        <Box display="flex" alignItems="center" gap={1.2}>
-          <Add sx={{ color: '#ffffff', fontSize: 24 }} />
-          <Typography variant="h6" sx={{ fontWeight: 700, fontSize: '1.05rem', color: '#ffffff' }}>
-            Add Projection Channel
-          </Typography>
-        </Box>
-        <IconButton
-          size="small"
-          onClick={onClose}
-          sx={{
-            color: '#ffffff',
-            bgcolor: 'rgba(255,255,255,0.15)',
-            borderRadius: '8px',
-            '&:hover': { bgcolor: 'rgba(255,255,255,0.3)' },
-          }}
-        >
-          <Close fontSize="small" />
-        </IconButton>
-      </DialogTitle>
+      <Stack spacing={2} sx={{ mt: 1 }}>
+        <FormControl fullWidth size="small">
+          <InputLabel id="add-channel-type-label">Select Payment Channel</InputLabel>
+          <Select
+            labelId="add-channel-type-label"
+            id="add-channel-type"
+            name="channelType"
+            value={channelType}
+            label="Select Payment Channel"
+            onChange={(e) => setChannelType(e.target.value)}
+          >
+            {PRESET_CHANNELS.map((ch) => (
+              <MenuItem key={ch} value={ch}>
+                {ch}
+              </MenuItem>
+            ))}
+          </Select>
+        </FormControl>
 
-      <DialogContent sx={{ p: 2.5, pt: 2 }}>
-        <Stack spacing={2} sx={{ mt: 1 }}>
-          <FormControl fullWidth size="small">
-            <InputLabel>Select Payment Channel</InputLabel>
-            <Select
-              value={channelType}
-              label="Select Payment Channel"
-              onChange={(e) => setChannelType(e.target.value)}
-            >
-              {PRESET_CHANNELS.map((ch) => (
-                <MenuItem key={ch} value={ch}>
-                  {ch}
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
+        {channelType === 'Custom Channel' && (
+          <TextField
+            id="add-channel-custom-name"
+            name="customName"
+            label="Custom Channel Name"
+            placeholder="e.g. International Diners / Forex"
+            fullWidth
+            size="small"
+            required
+            value={customName}
+            onChange={(e) => setCustomName(e.target.value)}
+          />
+        )}
 
-          {channelType === 'Custom Channel' && (
-            <TextField
-              label="Custom Channel Name"
-              placeholder="e.g. International Diners / Forex"
-              fullWidth
-              size="small"
-              required
-              value={customName}
-              onChange={(e) => setCustomName(e.target.value)}
-            />
-          )}
+        <Stack direction="row" spacing={1.5}>
+          <TextField
+            id="add-channel-count-percent"
+            name="countPercent"
+            label="Share Count (%)"
+            placeholder="0"
+            type="number"
+            fullWidth
+            size="small"
+            value={countPercent}
+            onChange={(e) => setCountPercent(e.target.value)}
+            InputProps={{ endAdornment: <Typography variant="caption">%</Typography> }}
+          />
 
-          <Stack direction="row" spacing={1.5}>
-            <TextField
-              label="Share Count (%)"
-              placeholder="0"
-              type="number"
-              fullWidth
-              size="small"
-              value={countPercent}
-              onChange={(e) => setCountPercent(e.target.value)}
-              InputProps={{ endAdornment: <Typography variant="caption">%</Typography> }}
-            />
-
-            <TextField
-              label="Share Value (%)"
-              placeholder="0"
-              type="number"
-              fullWidth
-              size="small"
-              value={valuePercent}
-              onChange={(e) => setValuePercent(e.target.value)}
-              InputProps={{ endAdornment: <Typography variant="caption">%</Typography> }}
-            />
-          </Stack>
-
-          <Alert severity="info" sx={{ fontSize: '0.78rem', borderRadius: '6px' }}>
-            After adding, you can click <b>"Auto-Balance to 100%"</b> to re-normalize all channel percentages automatically.
-          </Alert>
+          <TextField
+            id="add-channel-value-percent"
+            name="valuePercent"
+            label="Share Value (%)"
+            placeholder="0"
+            type="number"
+            fullWidth
+            size="small"
+            value={valuePercent}
+            onChange={(e) => setValuePercent(e.target.value)}
+            InputProps={{ endAdornment: <Typography variant="caption">%</Typography> }}
+          />
         </Stack>
-      </DialogContent>
 
-      <DialogActions sx={{ p: 2, pt: 1, borderTop: '1px solid #f1f5f9' }}>
-        <Button onClick={onClose} color="inherit" sx={{ textTransform: 'none' }}>
-          Cancel
-        </Button>
-        <Button
-          variant="contained"
-          color="primary"
-          onClick={handleSubmit}
-          sx={{ textTransform: 'none', fontWeight: 700, borderRadius: '6px' }}
-        >
-          Add Channel
-        </Button>
-      </DialogActions>
-    </Dialog>
+        <Alert severity="info" sx={{ fontSize: '0.78rem', borderRadius: '6px' }}>
+          After adding, you can click <b>"Auto-Balance to 100%"</b> to re-normalize all channel percentages automatically.
+        </Alert>
+      </Stack>
+    </DialogWithHeader>
   );
 };
 

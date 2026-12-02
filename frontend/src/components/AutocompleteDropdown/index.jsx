@@ -8,6 +8,7 @@ const checkedIcon = <CheckBox fontSize="small" />;
 const defaultFilter = createFilterOptions();
 
 const AutocompleteDropdown = ({
+  id,
   name,
   label,
   options = [],
@@ -15,6 +16,7 @@ const AutocompleteDropdown = ({
   limitTags = 2,
   value,
   setFieldValue,
+  setFieldTouched,
   handleBlur,
   touched,
   errors,
@@ -74,38 +76,45 @@ const AutocompleteDropdown = ({
           setFieldValue(name, finalVal || "");
         }
       }}
-      onBlur={handleBlur}
+      onBlur={(event) => {
+        if (setFieldTouched && name) setFieldTouched(name, true);
+        if (handleBlur) handleBlur(event);
+      }}
       renderTags={
         multiple
           ? (tagValue, getTagProps) =>
-              tagValue.map((option, index) => (
-                <Chip
-                  {...getTagProps({ index })}
-                  key={option}
-                  size="small"
-                  label={option}
-                  sx={{
-                    bgcolor: "#e0f2fe",
-                    color: "#0369a1",
-                    fontWeight: 700,
-                    fontSize: "11.5px",
-                    m: "2px",
-                    border: "1px solid #bae6fd",
-                    "& .MuiChip-deleteIcon": {
-                      color: "#0284c7",
-                      fontSize: "14px",
-                      "&:hover": { color: "#0369a1" },
-                    },
-                  }}
-                />
-              ))
+              tagValue.map((option, index) => {
+                const { key: _tagKey, ...tagProps } = getTagProps({ index });
+                return (
+                  <Chip
+                    {...tagProps}
+                    key={option}
+                    size="small"
+                    label={option}
+                    sx={{
+                      bgcolor: "#e0f2fe",
+                      color: "#0369a1",
+                      fontWeight: 700,
+                      fontSize: "11.5px",
+                      m: "2px",
+                      border: "1px solid #bae6fd",
+                      "& .MuiChip-deleteIcon": {
+                        color: "#0284c7",
+                        fontSize: "14px",
+                        "&:hover": { color: "#0369a1" },
+                      },
+                    }}
+                  />
+                );
+              })
           : undefined
       }
       renderOption={(props, option, { selected }) => {
+        const { key: _optKey, ...liProps } = props;
         const isCreateOption = typeof option === "string" && option.startsWith('+ Add "');
         if (isCreateOption) {
           return (
-            <li {...props} key={option} style={{ color: "#176FC1", fontWeight: 700, backgroundColor: "#f0f9ff" }}>
+            <li {...liProps} key={option} style={{ color: "#176FC1", fontWeight: 700, backgroundColor: "#f0f9ff" }}>
               <AddCircleOutline fontSize="small" sx={{ mr: 1, color: "#176FC1" }} />
               {option}
             </li>
@@ -114,7 +123,7 @@ const AutocompleteDropdown = ({
 
         if (multiple) {
           return (
-            <li {...props} key={option}>
+            <li {...liProps} key={option}>
               <Checkbox
                 icon={icon}
                 checkedIcon={checkedIcon}
@@ -127,7 +136,7 @@ const AutocompleteDropdown = ({
         }
 
         return (
-          <li {...props} key={option}>
+          <li {...liProps} key={option}>
             {option}
           </li>
         );
@@ -138,6 +147,7 @@ const AutocompleteDropdown = ({
           <TextField
             fullWidth
             {...params}
+            id={id || params.id || name}
             name={name}
             placeholder={label ? `Select or type ${label}` : "Select or type to add..."}
             error={touched?.[name] && Boolean(errors?.[name])}

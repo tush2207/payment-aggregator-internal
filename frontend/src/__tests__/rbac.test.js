@@ -1,14 +1,16 @@
 import { describe, it, expect } from 'vitest';
-import { isUserAdmin, ADMIN_USERS } from '&src/utils/auth';
+import { isUserAdmin, canUserSwitchRole, isUserReadOnly, ADMIN_USERS, ROLE_SWITCHER_USERS } from '&src/utils/auth';
 
 describe('Role-Based Access Control (RBAC) & Security Matrix', () => {
   const USERS = {
-    CO_ADMIN_139822: { employeeId: '139822', role: 'CO', LocationType: 'CO' },
-    CO_ADMIN_115019: { employeeId: '115019', role: 'CO', LocationType: 'CO' },
-    CO_VIEW_ONLY: { employeeId: '234567', role: 'CO', LocationType: 'CO' },
-    RO_OFFICER: { employeeId: 'RO1001', role: 'RO', LocationType: 'RO' },
-    ZO_OFFICER: { employeeId: 'ZO1001', role: 'ZO', LocationType: 'ZO' },
-    BO_OFFICER: { employeeId: 'BO1001', role: 'BO', LocationType: 'BO' },
+    CO_ADMIN_139822: { employeeId: '139822', pfId: '139822', role: 'CO', LocationType: 'CO' },
+    CO_ADMIN_115019: { employeeId: '115019', pfId: '115019', role: 'CO', LocationType: 'CO' },
+    CO_VIEW_ONLY: { employeeId: '234567', pfId: '234567', role: 'CO', LocationType: 'CO' },
+    RO_OFFICER: { employeeId: 'RO1001', pfId: 'RO1001', role: 'RO', LocationType: 'RO' },
+    ZO_OFFICER: { employeeId: 'ZO1001', pfId: 'ZO1001', role: 'ZO', LocationType: 'ZO' },
+    BO_OFFICER: { employeeId: 'BO1001', pfId: 'BO1001', role: 'BO', LocationType: 'BO' },
+    UAT_CO: { employeeId: '145538', pfId: '145538', role: 'CO', LocationType: 'CO' },
+    UAT_BO: { employeeId: '145541', pfId: '145541', role: 'BO', LocationType: 'BO' },
   };
 
   describe('isUserAdmin utility verification', () => {
@@ -27,6 +29,24 @@ describe('Role-Based Access Control (RBAC) & Security Matrix', () => {
 
     it('returns true if role is ADMIN regardless of employeeId', () => {
       expect(isUserAdmin({ employeeId: '999999', role: 'ADMIN' })).toBe(true);
+    });
+  });
+
+  describe('canUserSwitchRole & isUserReadOnly env configuration', () => {
+    it('allows Change Role & Location strictly for env-configured switcher user (139822)', () => {
+      expect(ROLE_SWITCHER_USERS).toEqual(['139822']);
+      expect(canUserSwitchRole(USERS.CO_ADMIN_139822)).toBe(true);
+      expect(canUserSwitchRole(USERS.CO_ADMIN_115019)).toBe(false);
+      expect(canUserSwitchRole(USERS.UAT_CO)).toBe(false);
+      expect(canUserSwitchRole(USERS.UAT_BO)).toBe(false);
+      expect(canUserSwitchRole(USERS.RO_OFFICER)).toBe(false);
+      expect(canUserSwitchRole(USERS.ZO_OFFICER)).toBe(false);
+      expect(canUserSwitchRole(USERS.BO_OFFICER)).toBe(false);
+    });
+
+    it('identifies read-only users from env configuration', () => {
+      expect(isUserReadOnly(USERS.CO_ADMIN_115019)).toBe(true);
+      expect(isUserReadOnly(USERS.CO_ADMIN_139822)).toBe(false);
     });
   });
 

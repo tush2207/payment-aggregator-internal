@@ -2,34 +2,71 @@ import axios from 'axios';
 import { getCookie, removeCookie } from '&src/utils/cookies';
 import { encryptPayload, decryptPayload } from '&src/utils/crypto';
 
-const CURRENT_MODE = (
-  import.meta.env.VITE_MODE ||
-  (import.meta.env.VITE_DEV_MODE === 'true' ? 'DEV' : 'PROD')
-).toUpperCase();
+/**
+ * Checks whether E2E AES-256-GCM payload encryption is enabled via environment variables.
+ * Active consistently across UAT and PROD whenever VITE_E2E_ENCRYPTION_ENABLED="true"
+ * and a valid VITE_ENCRYPTION_KEY is supplied.
+ */
+const ENCRYPTION_FLAG = String(import.meta.env.VITE_E2E_ENCRYPTION_ENABLED || '').trim().toLowerCase();
+const HAS_ENCRYPTION_KEY = Boolean(String(import.meta.env.VITE_ENCRYPTION_KEY || '').trim());
 
-// In DEV and UAT modes, encryption is closed / disabled.
-// Only enable payload crypto in PROD mode when explicitly enabled and key is provided.
-const IS_DEV_OR_UAT =
-  CURRENT_MODE === 'DEV' ||
-  CURRENT_MODE === 'UAT' ||
-  import.meta.env.VITE_DEV_MODE === 'true' ||
-  import.meta.env.DEV;
+export const IS_CRYPTO_ENABLED =
+  ['true', '1', 'yes', 'on'].includes(ENCRYPTION_FLAG) && HAS_ENCRYPTION_KEY;
 
-const IS_CRYPTO_ENABLED =
-  !IS_DEV_OR_UAT &&
-  import.meta.env.VITE_E2E_ENCRYPTION_ENABLED === 'true' &&
-  Boolean(import.meta.env.VITE_ENCRYPTION_KEY);
+if (['true', '1', 'yes', 'on'].includes(ENCRYPTION_FLAG) && !HAS_ENCRYPTION_KEY) {
+  console.error('[CRYPTO INTERCEPTOR] VITE_E2E_ENCRYPTION_ENABLED is true but VITE_ENCRYPTION_KEY is missing.');
+}
+
+/**
+ * Transparently decrypts encrypted API response bodies returned by EndToEndCryptoMiddleware.
+ * Supports minimal `{ data, status }` ciphertext envelopes (standard) as well as legacy `{ encrypted_data }`.
+ *
+ * @param {import('axios').AxiosResponse} resObj - Axios response or error.response object.
+ * @returns {Promise<import('axios').AxiosResponse>} Same response object with `resObj.data` replaced by decrypted JSON.
+ */
+const decryptResponseEnvelope = async (resObj) => {
+  const d = resObj?.data;
+  if (!d || typeof d !== 'object') return resObj;
+
+  // Backend attaches X-Encrypted-Payload: true header (exposed via CORS) on encrypted responses
+  const headerFlag =
+    String(resObj?.headers?.['x-encrypted-payload'] || '').toLowerCase() === 'true';
+  // Fallback structural check for minimal `{ data: "<ciphertext>", status: <http_code> }` envelopes
+  const isMinimalEnvelope =
+    typeof d.data === 'string' &&
+    typeof d.status === 'number' &&
+    Object.keys(d).every((k) => k === 'data' || k === 'status');
+
+  const cipherStr =
+    typeof d.encrypted_data === 'string'
+      ? d.encrypted_data
+      : headerFlag || isMinimalEnvelope
+      ? d.data
+      : null;
+
+  if (typeof cipherStr === 'string' && cipherStr.length >= 28) {
+    resObj.data = await decryptPayload(cipherStr);
+  }
+  return resObj;
+};
 
 // ── In-Flight Request Deduplication & In-Memory Response Cache ────────────────
 const inFlightRequests = new Map();
 const apiMemoryCache = new Map();
 const DEFAULT_CACHE_TTL_MS = 4000; // 4 seconds TTL for read-only GET requests
 
+/** Clears all cached GET responses after mutating operations or logout. */
 export const clearApiCache = () => {
   apiMemoryCache.clear();
 };
 
-// Set Headers with Token if Required
+/**
+ * Attaches the Bearer JWT token from cookies or session/local storage to outgoing requests.
+ *
+ * @param {import('axios').InternalAxiosRequestConfig} config - Axios request config.
+ * @param {boolean} [isTokenRequired=true] - Whether to attach Authorization header.
+ * @returns {import('axios').InternalAxiosRequestConfig}
+ */
 const setHeaders = (config, isTokenRequired = true) => {
   if (isTokenRequired) {
     const token =
@@ -44,9 +81,9 @@ const setHeaders = (config, isTokenRequired = true) => {
   return config;
 };
 
-// Singleton Base API Instance
+// Singleton Base API Instance shared across all portal services
 const defaultBaseURL = import.meta.env.VITE_BASE_API_URL || 'http://localhost:8000/api';
-const baseApi = axios.create({
+export const baseApi = axios.create({
   baseURL: defaultBaseURL,
   headers: {
     'Content-Type': 'application/json',
@@ -55,23 +92,37 @@ const baseApi = axios.create({
   withCredentials: false,
 });
 
-// Request Interceptor (JWT Token & AES-256-GCM Payload Encryption when enabled)
+/**
+ * Outgoing Request Interceptor:
+ * 1. Attaches JWT Bearer token.
+ * 2. Signals `Accept-Encryption` on non-binary requests when E2E crypto is active.
+ * 3. Encrypts JSON bodies into `{ data: "<ciphertext>" }` with `X-Encrypted-Payload: true`.
+ */
 baseApi.interceptors.request.use(
   async (config) => {
     config = setHeaders(config);
+    const isBinaryResponse = config.responseType === 'blob' || config.responseType === 'arraybuffer';
+    const isFormData = typeof FormData !== 'undefined' && config.data instanceof FormData;
 
-    // Automatically encrypt outgoing JSON payload only when crypto is strictly enabled
-    if (IS_CRYPTO_ENABLED && config.data && typeof config.data === 'object' && !(config.data instanceof FormData)) {
-      try {
-        const ciphertext = await encryptPayload(config.data);
-        config.data = { encrypted_data: ciphertext };
-        config.headers['X-Encrypted-Payload'] = 'true';
-        config.headers['Accept-Encryption'] = 'aes256gcm';
-      } catch (err) {
-        console.error('[CRYPTO INTERCEPTOR] Request payload encryption failed:', err);
-      }
-    } else if (IS_CRYPTO_ENABLED) {
+    if (IS_CRYPTO_ENABLED && !isBinaryResponse) {
       config.headers['Accept-Encryption'] = 'aes256gcm';
+    }
+
+    if (IS_CRYPTO_ENABLED && !isFormData && config.data !== undefined && config.data !== null) {
+      const alreadyEncryptedHeader =
+        String(config.headers?.['X-Encrypted-Payload'] || '').toLowerCase() === 'true';
+
+      if (!alreadyEncryptedHeader) {
+        const payloadToEncrypt =
+          typeof config.data === 'string' ? config.data : JSON.stringify(config.data);
+        if (payloadToEncrypt && payloadToEncrypt !== 'null') {
+          const ciphertext = await encryptPayload(
+            typeof config.data === 'object' ? config.data : payloadToEncrypt
+          );
+          config.data = { data: ciphertext };
+          config.headers['X-Encrypted-Payload'] = 'true';
+        }
+      }
     }
 
     return config;
@@ -85,18 +136,23 @@ baseApi.interceptors.request.use(
 // Response Interceptor (Transparent Decryption & Error Handling)
 baseApi.interceptors.response.use(
   async (response) => {
-    // If response payload is encrypted, decrypt transparently
-    if (response.data && response.data.encrypted && response.data.encrypted_data) {
-      try {
-        const decrypted = await decryptPayload(response.data.encrypted_data);
-        response.data = decrypted;
-      } catch (err) {
-        console.error('[CRYPTO INTERCEPTOR] Response payload decryption failed:', err);
-      }
+    try {
+      await decryptResponseEnvelope(response);
+    } catch (err) {
+      console.error('[CRYPTO INTERCEPTOR] Response payload decryption failed:', err);
+      return Promise.reject(err);
     }
     return response;
   },
-  (error) => {
+  async (error) => {
+    if (error?.response) {
+      try {
+        await decryptResponseEnvelope(error.response);
+      } catch (err) {
+        console.error('[CRYPTO INTERCEPTOR] Error response decryption failed:', err);
+      }
+    }
+
     const status = error.response?.status;
     const isNetworkError = !error.response && error.code !== 'ECONNABORTED';
 

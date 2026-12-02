@@ -20,7 +20,7 @@ import {
 import { papgLogo, loginLeftside } from '&src/assets';
 import { FormField } from '&src/components/form/FormFields';
 import FullScreenLoader from '&src/components/feedback/FullScreenLoader';
-import { useLogin, DEV_ROLES } from '&src/pages/Login/useLogin';
+import { useLogin } from '&src/pages/Login/useLogin';
 
 const FIELD_SX = {
   '& .MuiOutlinedInput-root': {
@@ -73,6 +73,7 @@ const LoginModule = () => {
     isLoading,
     formik,
     devRole,
+    uatRoles,
     handleRoleSelect,
     isDevOrUat,
   } = useLogin();
@@ -230,8 +231,8 @@ const LoginModule = () => {
                 </Typography>
               </Box>
 
-              {/* 2. UAT & DEV Quick Role Buttons (CO, ZO, RO, BO) */}
-              {isDevOrUat && (
+              {/* 2. UAT Quick Role Buttons (Loaded from uat_users.json in UAT/DEV modes only) */}
+              {isDevOrUat && uatRoles.length > 0 && (
                 <Box
                   sx={{
                     width: '100%',
@@ -253,15 +254,15 @@ const LoginModule = () => {
                         textTransform: 'uppercase',
                       }}
                     >
-                      ⚡ UAT & DEV ROLE SELECTOR
+                      ⚡ UAT ROLE SELECTOR
                     </Typography>
                     <Typography variant="caption" sx={{ fontSize: '0.62rem', color: '#64748b', fontWeight: 700 }}>
-                      ROLE: {devRole}
+                      ROLE: {devRole || 'SELECT'}
                     </Typography>
                   </Box>
 
-                  <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 0.8 }}>
-                    {DEV_ROLES.map(({ role, label, pfId, color }) => {
+                  <Box sx={{ display: 'grid', gridTemplateColumns: `repeat(${Math.min(uatRoles.length, 4)}, 1fr)`, gap: 0.8 }}>
+                    {uatRoles.map(({ role, label, pfId, color }) => {
                       const isSelected = devRole === role;
                       return (
                         <Button
@@ -390,25 +391,10 @@ const LoginModule = () => {
                 >
                   {isLoading
                     ? 'SIGNING IN...'
-                    : isDevOrUat
-                    ? `SIGN IN AS ${devRole}`
-                    : 'SIGN IN'}
+                    : isDevOrUat && devRole
+                      ? `SIGN IN AS ${devRole}`
+                      : 'SIGN IN'}
                 </Button>
-              </Box>
-
-              {/* 4. Security Footnote */}
-              <Box
-                sx={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 0.5,
-                  mt: 1.4,
-                }}
-              >
-                <Typography sx={{ fontSize: '0.66rem', color: '#64748b', fontWeight: 600 }}>
-                  🔒 256-Bit SSL Encrypted Banking Gateway
-                </Typography>
               </Box>
 
               {/* 5. Footer Copyright */}

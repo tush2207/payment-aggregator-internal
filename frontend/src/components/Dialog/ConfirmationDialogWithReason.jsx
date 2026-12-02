@@ -1,5 +1,5 @@
 import React from "react";
-import { Box, Button, DialogContent, Typography } from "@mui/material";
+import { Box, Button, Typography } from "@mui/material";
 import DialogWithHeader from '&src/components/Dialog/DialogWithHeader';
 import { TextAreaField } from "&src/components/form/FormFields";
 import FullScreenLoader from '&src/components/feedback/FullScreenLoader';
@@ -17,7 +17,7 @@ const ConfirmationDialogWithReason = ({
   isLoading,
   description,
   confirmTextColor = 'primary',
-  showReasonSec = true
+  showReasonSec = false
 }) => {
   return (
     <>
@@ -29,17 +29,19 @@ const ConfirmationDialogWithReason = ({
       >
         {isLoading && <FullScreenLoader />}
         <Box>
-          <Typography mb={2} component="div">
-            <Typography variant="body1">{description}</Typography>
-            {showReasonSec &&
+          <Box mb={2} mt={2}>
+            {description && <Typography variant="body1">{description}</Typography>}
+            {showReasonSec && (
               <TextAreaField
                 fullWidth
+                name="confirmationReason"
                 placeholder={placeholder}
                 rows={2}
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
-              />}
-          </Typography>
+              />
+            )}
+          </Box>
 
           <Box display="flex" justifyContent="flex-end" gap={2}>
             <Button onClick={onClose} variant="outlined" className="w-1/3">
@@ -50,7 +52,7 @@ const ConfirmationDialogWithReason = ({
               variant="contained"
               color={confirmTextColor}
               className="w-1/3"
-              disabled={reason && !reason?.trim()}
+              disabled={Boolean(reason && !reason?.trim())}
             >
               {confirmText}
             </Button>

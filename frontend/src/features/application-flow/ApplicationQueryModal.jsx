@@ -2,10 +2,6 @@ import React from 'react';
 import PropTypes from 'prop-types';
 import {
   Box,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
   IconButton,
   Typography,
   Stack,
@@ -21,7 +17,6 @@ import {
   Divider,
 } from '@mui/material';
 import {
-  Close,
   QuestionAnswerRounded,
   ArrowBackRounded,
   AddCircleOutlineRounded,
@@ -31,6 +26,7 @@ import {
   SendRounded,
   CheckCircleOutline,
 } from '@mui/icons-material';
+import DialogWithHeader from '&src/components/Dialog/DialogWithHeader';
 import { useApplicationQuery } from '&src/hooks/useApplicationQuery';
 import { formatDateAndTime } from '&src/utils';
 
@@ -106,74 +102,25 @@ export const ApplicationQueryModal = ({
   };
 
   return (
-    <Dialog
+    <DialogWithHeader
       open={open}
       onClose={onClose}
       maxWidth="md"
-      fullWidth
+      headerText="Application Queries & Clarifications"
+      subtitle={customerDetails?.customerName ? `Customer: ${customerDetails.customerName}` : 'Merchant Queries & Escalations'}
+      icon={QuestionAnswerRounded}
+      appId={applicationId}
       PaperProps={{
-        sx: { borderRadius: '16px', minHeight: '560px', maxHeight: '88vh' },
+        sx: { minHeight: '560px', maxHeight: '88vh' },
       }}
+      contentSx={{ p: 2.5, display: 'flex', flexDirection: 'column' }}
+      actionsSx={{ p: 1.5, px: 2.5, bgcolor: '#ffffff' }}
+      actions={
+        <Button variant="outlined" color="inherit" onClick={onClose} sx={{ textTransform: 'none', fontWeight: 700 }}>
+          Close
+        </Button>
+      }
     >
-      {/* ── Modal Header ── */}
-      <DialogTitle
-        sx={{
-          background: 'linear-gradient(90deg, #176FC1 0%, #135FA6 40%, #9B0A2E 80%, #CE0F3E 100%)',
-          backgroundColor: '#176FC1',
-          color: '#ffffff',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          py: 1.8,
-          px: 3,
-          boxShadow: '0 4px 20px rgba(0, 0, 0, 0.25)',
-          borderBottom: '3px solid #CE0F3E',
-        }}
-      >
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-          <QuestionAnswerRounded sx={{ color: '#ffffff', fontSize: 26 }} />
-          <Box>
-            <Typography variant="h6" fontWeight={700} sx={{ fontSize: '1.05rem', color: '#ffffff', lineHeight: 1.2 }}>
-              Application Queries & Clarifications
-            </Typography>
-            <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.9)', fontSize: '0.75rem' }}>
-              {customerDetails?.customerName ? `Customer: ${customerDetails.customerName}` : 'Merchant Queries & Escalations'}
-            </Typography>
-          </Box>
-        </Box>
-        <Box display="flex" alignItems="center" gap={1.5}>
-          {applicationId && (
-            <Typography
-              variant="subtitle2"
-              sx={{
-                backgroundColor: 'rgba(255,255,255,0.15)',
-                px: 1.5,
-                py: 0.5,
-                borderRadius: '6px',
-                fontWeight: 600,
-                fontSize: '12px',
-                color: '#ffffff',
-              }}
-            >
-              App ID: {applicationId}
-            </Typography>
-          )}
-          <IconButton
-            onClick={onClose}
-            size="small"
-            sx={{
-              color: '#ffffff',
-              bgcolor: 'rgba(255,255,255,0.15)',
-              borderRadius: '8px',
-              '&:hover': { bgcolor: 'rgba(255,255,255,0.3)' },
-            }}
-          >
-            <Close fontSize="small" />
-          </IconButton>
-        </Box>
-      </DialogTitle>
-
-      <DialogContent sx={{ p: 2.5, display: 'flex', flexDirection: 'column' }}>
         {/* ── View 1: New Query Creation Form ── */}
         {activeTab === 'create' ? (
           <Box sx={{ width: '100%', overflowY: 'auto' }}>
@@ -199,8 +146,11 @@ export const ApplicationQueryModal = ({
 
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
                 <FormControl fullWidth size="small">
-                  <InputLabel>Target Hierarchy Office</InputLabel>
+                  <InputLabel id="query-target-office-label">Target Hierarchy Office</InputLabel>
                   <Select
+                    labelId="query-target-office-label"
+                    id="query-target-office"
+                    name="targetOffice"
                     value={newTargetOffice}
                     label="Target Hierarchy Office"
                     onChange={(e) => setNewTargetOffice(e.target.value)}
@@ -214,8 +164,11 @@ export const ApplicationQueryModal = ({
                 </FormControl>
 
                 <FormControl fullWidth size="small">
-                  <InputLabel>Priority</InputLabel>
+                  <InputLabel id="query-priority-label">Priority</InputLabel>
                   <Select
+                    labelId="query-priority-label"
+                    id="query-priority"
+                    name="priority"
                     value={newPriority}
                     label="Priority"
                     onChange={(e) => setNewPriority(e.target.value)}
@@ -507,14 +460,7 @@ export const ApplicationQueryModal = ({
             )}
           </Box>
         )}
-      </DialogContent>
-
-      <DialogActions sx={{ p: 1.5, px: 2.5, borderTop: '1px solid #e2e8f0' }}>
-        <Button variant="outlined" color="inherit" onClick={onClose} sx={{ textTransform: 'none', fontWeight: 700 }}>
-          Close
-        </Button>
-      </DialogActions>
-    </Dialog>
+    </DialogWithHeader>
   );
 };
 

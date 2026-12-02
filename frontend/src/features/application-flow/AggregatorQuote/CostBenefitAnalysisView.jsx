@@ -2,7 +2,6 @@ import React, { useState, useMemo, useRef } from "react";
 import {
   Box,
   Button,
-  Dialog,
   Paper,
   Stack,
   Table,
@@ -26,6 +25,7 @@ import { saveAs } from "file-saver";
 import html2canvas from "html2canvas";
 import jsPDF from "jspdf";
 
+import DialogWithHeader from "&src/components/Dialog/DialogWithHeader";
 import { formatNumber, PERCENTAGE } from "&src/utils";
 import { PROJECTION_CAL_DETAILS } from "&src/constants/PaymentAggregratorConstant";
 import { calculateTotals, getChannelOrder, calculateQuoteRow, getProjectionsForCustomer, isZeroProjectionChannel } from "&src/utils/calculation";
@@ -1480,174 +1480,125 @@ const CostBenefitAnalysisView = ({
       </span>
 
       {/* Fullscreen CBA Dialog Modal */}
-      <Dialog
+      <DialogWithHeader
         fullScreen
         open={isFullScreenCBA}
         onClose={() => setIsFullScreenCBA(false)}
-        PaperProps={{
-          sx: { bgcolor: "#f8fafc" }
-        }}
-      >
-        <Box sx={{ display: "flex", flexDirection: "column", height: "100vh" }}>
-          {/* Header Bar */}
-          <Box
-            sx={{
-              background: "linear-gradient(90deg, #176FC1 0%, #135FA6 40%, #9B0A2E 80%, #CE0F3E 100%)",
-              color: "#ffffff",
-              px: 3,
-              py: 1.8,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              boxShadow: "0 4px 20px rgba(0, 0, 0, 0.25)",
-              borderBottom: "3px solid #CE0F3E",
-              zIndex: 10,
-              flexWrap: "wrap",
-              gap: 1.5
-            }}
-          >
-            <Box>
-              <Typography
-                variant="subtitle1"
-                fontWeight={800}
-                sx={{
-                  color: "#ffffff !important",
-                  letterSpacing: "0.3px",
-                  fontSize: "16px"
-                }}
-              >
-                Cost Benefit Analysis for Payment Aggregation (Online) — Full View
-              </Typography>
-              <Typography
-                variant="caption"
-                sx={{
-                  color: "rgba(255,255,255,0.9) !important",
-                  display: "block",
-                  fontSize: "11.5px",
-                  mt: 0.2
-                }}
-              >
-                Application ID: #{customerDetails?.applicationId || "N/A"} | Customer:{" "}
-                {customerDetails?.customerName || "Customer"} | Category:{" "}
-                {customerDetails?.category || "Standard"} | Avg Txns:{" "}
-                {formatNumber(customerDetails?.avgTransactionYearly)} | Total Deposit: ₹
-                {formatNumber(
-                  customerDetails?.aggregateDepositAmt ||
-                    customerDetails?.totalAnnualTransaction
-                )}
-              </Typography>
-            </Box>
-
-            <Box display="flex" alignItems="center" gap={1.5} flexWrap="wrap">
-              <Button
-                variant="contained"
-                size="small"
-                startIcon={
-                  isExpanded ? (
-                    <UnfoldLess sx={{ fontSize: 16 }} />
-                  ) : (
-                    <UnfoldMore sx={{ fontSize: 16 }} />
-                  )
+        showCloseButton={false}
+        headerText="Cost Benefit Analysis for Payment Aggregation (Online) — Full View"
+        subtitle={`Application ID: #${customerDetails?.applicationId || "N/A"} | Customer: ${customerDetails?.customerName || "Customer"} | Category: ${customerDetails?.category || "Standard"} | Avg Txns: ${formatNumber(customerDetails?.avgTransactionYearly)} | Total Deposit: ₹${formatNumber(customerDetails?.aggregateDepositAmt || customerDetails?.totalAnnualTransaction)}`}
+        PaperProps={{ sx: { bgcolor: "#f8fafc" } }}
+        contentSx={{ p: 3, bgcolor: "#f8fafc" }}
+        headerRight={
+          <>
+            <Button
+              variant="contained"
+              size="small"
+              startIcon={
+                isExpanded ? (
+                  <UnfoldLess sx={{ fontSize: 16 }} />
+                ) : (
+                  <UnfoldMore sx={{ fontSize: 16 }} />
+                )
+              }
+              onClick={() => setIsExpanded(!isExpanded)}
+              sx={{
+                textTransform: "none",
+                fontWeight: 700,
+                fontSize: "11.5px",
+                borderRadius: "6px",
+                bgcolor: "#ffffff !important",
+                color: "#0E4F8D !important",
+                boxShadow: "0 2px 6px rgba(0,0,0,0.15)",
+                "&:hover": {
+                  bgcolor: "#f0f9ff !important",
+                  color: "#0369a1 !important"
                 }
-                onClick={() => setIsExpanded(!isExpanded)}
-                sx={{
-                  textTransform: "none",
-                  fontWeight: 700,
-                  fontSize: "11.5px",
-                  borderRadius: "6px",
-                  bgcolor: "#ffffff !important",
-                  color: "#0E4F8D !important",
-                  boxShadow: "0 2px 6px rgba(0,0,0,0.15)",
-                  "&:hover": {
-                    bgcolor: "#f0f9ff !important",
-                    color: "#0369a1 !important"
-                  }
-                }}
-              >
-                {isExpanded
-                  ? "Collapse to Expected Revenue Only"
-                  : "Expand All Columns (Rate & Vendor Share)"}
-              </Button>
+              }}
+            >
+              {isExpanded
+                ? "Collapse to Expected Revenue Only"
+                : "Expand All Columns (Rate & Vendor Share)"}
+            </Button>
 
-              {isAccepted && (
-                <>
+            {isAccepted && (
+              <>
+                <Button
+                  variant="contained"
+                  size="small"
+                  startIcon={<Download sx={{ fontSize: 16 }} />}
+                  onClick={handleExportExcel}
+                  sx={{
+                    textTransform: "none",
+                    fontWeight: 700,
+                    borderRadius: "6px",
+                    fontSize: "11.5px",
+                    bgcolor: "#ffffff !important",
+                    color: "#16a34a !important",
+                    boxShadow: "0 2px 6px rgba(0,0,0,0.15)",
+                    "&:hover": { bgcolor: "#f0fdf4 !important" }
+                  }}
+                >
+                  Export Excel
+                </Button>
+                {activeAggs.length === 1 && (
                   <Button
                     variant="contained"
                     size="small"
                     startIcon={<Download sx={{ fontSize: 16 }} />}
-                    onClick={handleExportExcel}
+                    onClick={handleExportPDF}
                     sx={{
                       textTransform: "none",
                       fontWeight: 700,
                       borderRadius: "6px",
                       fontSize: "11.5px",
                       bgcolor: "#ffffff !important",
-                      color: "#16a34a !important",
+                      color: "#dc2626 !important",
                       boxShadow: "0 2px 6px rgba(0,0,0,0.15)",
-                      "&:hover": { bgcolor: "#f0fdf4 !important" }
+                      "&:hover": { bgcolor: "#fef2f2 !important" }
                     }}
                   >
-                    Export Excel
+                    Export PDF
                   </Button>
-                  {activeAggs.length === 1 && (
-                    <Button
-                      variant="contained"
-                      size="small"
-                      startIcon={<Download sx={{ fontSize: 16 }} />}
-                      onClick={handleExportPDF}
-                      sx={{
-                        textTransform: "none",
-                        fontWeight: 700,
-                        borderRadius: "6px",
-                        fontSize: "11.5px",
-                        bgcolor: "#ffffff !important",
-                        color: "#dc2626 !important",
-                        boxShadow: "0 2px 6px rgba(0,0,0,0.15)",
-                        "&:hover": { bgcolor: "#fef2f2 !important" }
-                      }}
-                    >
-                      Export PDF
-                    </Button>
-                  )}
-                </>
-              )}
+                )}
+              </>
+            )}
 
-              <Button
-                variant="contained"
-                size="small"
-                startIcon={<FullscreenExitRounded />}
-                onClick={() => setIsFullScreenCBA(false)}
-                sx={{
-                  bgcolor: "#ffffff !important",
-                  color: "#0E4F8D !important",
-                  fontWeight: 800,
-                  fontSize: "12px",
-                  textTransform: "none",
-                  borderRadius: "6px",
-                  boxShadow: "0 2px 6px rgba(0,0,0,0.2)",
-                  "&:hover": {
-                    bgcolor: "#f1f5f9 !important",
-                    color: "#0B3D6D !important"
-                  }
-                }}
-              >
-                Exit Full Screen
-              </Button>
-            </Box>
-          </Box>
-
-          {/* Fullscreen Table Content */}
-          <Box sx={{ flex: 1, p: 3, overflow: "auto", bgcolor: "#f8fafc" }}>
-            <Paper
-              elevation={2}
+            <Button
+              variant="contained"
+              size="small"
+              startIcon={<FullscreenExitRounded />}
+              onClick={() => setIsFullScreenCBA(false)}
               sx={{
-                borderRadius: "8px",
-                overflow: "hidden",
-                border: "1px solid #cbd5e1"
+                bgcolor: "#ffffff !important",
+                color: "#0E4F8D !important",
+                fontWeight: 800,
+                fontSize: "12px",
+                textTransform: "none",
+                borderRadius: "6px",
+                boxShadow: "0 2px 6px rgba(0,0,0,0.2)",
+                "&:hover": {
+                  bgcolor: "#f1f5f9 !important",
+                  color: "#0B3D6D !important"
+                }
               }}
             >
-              <TableContainer
-                sx={{ maxHeight: "none", overflowX: "auto" }}
+              Exit Full Screen
+            </Button>
+          </>
+        }
+      >
+        {/* Fullscreen Table Content */}
+        <Paper
+          elevation={2}
+          sx={{
+            borderRadius: "8px",
+            overflow: "hidden",
+            border: "1px solid #cbd5e1"
+          }}
+        >
+          <TableContainer
+            sx={{ maxHeight: "none", overflowX: "auto" }}
               >
                 <Table
                   size="small"
@@ -2198,9 +2149,7 @@ const CostBenefitAnalysisView = ({
                 </Table>
               </TableContainer>
             </Paper>
-          </Box>
-        </Box>
-      </Dialog>
+      </DialogWithHeader>
     </>
   );
 };

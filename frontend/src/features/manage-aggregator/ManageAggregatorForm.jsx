@@ -165,8 +165,10 @@ const ManageAggregatorForm = ({
             <TextFieldLabel label="Partner Status" required />
             <FormControl fullWidth size="small" disabled={isReadOnly}>
               <Select
+                id="partner-status-select"
                 name="status"
                 value={values.status || 'active'}
+                inputProps={{ 'aria-label': 'Partner Status' }}
                 onChange={handleChange}
                 onBlur={handleBlur}
                 sx={{

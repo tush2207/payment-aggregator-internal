@@ -429,9 +429,12 @@ const ManageAggregator = () => {
         <Box display="flex" alignItems="center" gap={1}>
           <Typography variant="caption" color="text.secondary">Rows per page:</Typography>
           <TextField
+            id="manage-agg-rows-per-page"
+            name="rowsPerPage"
             select
             size="small"
             value={rowsPerPage}
+            inputProps={{ 'aria-label': 'Rows per page' }}
             onChange={(e) => {
               setRowsPerPage(Number(e.target.value));
               setPage(1);
@@ -478,8 +481,9 @@ const ManageAggregator = () => {
         open={confirmDialogOpen}
         onClose={() => setConfirmDialogOpen(false)}
         onConfirm={handleDeleteAggregator}
+        confirmTextColor={'error'}
         title="Delete Payment Aggregator"
-        message={`Are you sure you want to delete "${aggregatorData?.aggregatorName}"? This action cannot be undone.`}
+        description={`Are you sure you want to delete ${aggregatorData?.aggregatorName}"? This action cannot be undone.`}
       />
     </Box>
   );

@@ -1,9 +1,9 @@
 import logging
 import os
 import sys
+import traceback
 from pathlib import Path
 from contextlib import asynccontextmanager
-import threading
 
 if sys.platform == "win32":
     try:
@@ -12,23 +12,37 @@ if sys.platform == "win32":
     except Exception:
         pass
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.core import config
 from app.database.engine import (
     init_db,
     check_oracle_health,
     check_mssql_health,
     oracle_engine,
     mssql_engine,
+    connection_url,
+    _mask_connection_url,
 )
+from app.api.deps.dependencies import verify_admin_permission
 from app.api.routes import auth, users, aggregators, applications, helpdesk, audit, annexures, notifications, aggregator_portal, crypto_routes, location
 from app.middleware.audit_middleware import GlobalAuditMiddleware
 from app.middleware.crypto_middleware import EndToEndCryptoMiddleware
 from app.middleware.security_headers_middleware import BankingSecurityHeadersMiddleware
+from app.services.alert_service import (
+    AlertService,
+    db_health_monitor,
+    install_process_crash_hooks,
+    is_database_exception,
+    notify_app_crash,
+    notify_db_down,
+    notify_db_recovered,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -46,9 +60,15 @@ if not STATIC_DIR.is_dir() and (BACKEND_DIR / "dist").is_dir():
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Initialize database tables and migrations on startup
+    """Initializes DB tables, registers crash hooks, and runs the periodic DB health watchdog."""
+    install_process_crash_hooks()
     init_db()
-    yield
+    db_health_monitor._primary_was_healthy = check_oracle_health()
+    db_health_monitor.start()
+    try:
+        yield
+    finally:
+        db_health_monitor.stop()
 
 
 app = FastAPI(
@@ -80,18 +100,52 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-Encrypted-Payload", "Content-Disposition"],
 )
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# GLOBAL EXCEPTION HANDLER
+# GLOBAL EXCEPTION HANDLER (Catches DB Outages & Unhandled App Crashes)
 # ─────────────────────────────────────────────────────────────────────────────
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(request: Request, exc: Exception):
+    """
+    Catches unhandled route exceptions, classifies DB connectivity failures vs application crashes,
+    dispatches throttled diagnostic email alerts, and returns sanitized JSON error responses.
+    """
     if isinstance(exc, StarletteHTTPException):
         from fastapi.exception_handlers import http_exception_handler
         return await http_exception_handler(request, exc)
-    logger.error(f"Unhandled server exception on {request.method} {request.url.path}: {exc}", exc_info=True)
+
+    tb_str = traceback.format_exc()
+    endpoint_label = f"{request.method} {request.url.path}"
+    logger.error(f"Unhandled server exception on {endpoint_label}: {exc}", exc_info=True)
+
+    if is_database_exception(exc):
+        notify_db_down(
+            component="Primary Database",
+            error=exc,
+            db_target=_mask_connection_url(connection_url),
+            endpoint=endpoint_label,
+            traceback_text=tb_str,
+        )
+        return JSONResponse(
+            status_code=503,
+            content={
+                "statusCode": 503,
+                "status": "error",
+                "error_code": "DATABASE_UNAVAILABLE",
+                "message": "Database connection unavailable. Incident alert has been dispatched to operations.",
+                "data": None,
+            },
+        )
+
+    notify_app_crash(
+        exc=exc,
+        component="FastAPI Application",
+        endpoint=endpoint_label,
+        traceback_text=tb_str,
+    )
     return JSONResponse(
         status_code=500,
         content={
@@ -204,6 +258,78 @@ async def system_db_status():
         "primaryEngineConnected": oracle_ok,
         "tablesCount": len([t for t in tables_status.values() if isinstance(t, dict) and t.get("status") == "active"]),
         "tables": tables_status
+    }
+
+
+class AlertTestRequest(BaseModel):
+    """Request payload for triggering diagnostic DB outage, crash, or recovery email tests."""
+    type: str = "db_down"
+    bypassCooldown: bool = True
+    asyncDispatch: bool = False
+
+
+@app.get("/api/system/alerts/status", tags=["Health"])
+def system_alerts_status(current_user=Depends(verify_admin_permission)):
+    """Returns active DB/crash alerting configuration and health watchdog state."""
+    return {
+        "enabled": getattr(config, "SYSTEM_ALERTS_ENABLED", False),
+        "mode": getattr(config, "MODE", "PROD"),
+        "recipients": getattr(config, "ALERT_RECIPIENT_EMAILS", []),
+        "cooldownSeconds": getattr(config, "ALERT_COOLDOWN_SECONDS", 300),
+        "pollIntervalSeconds": getattr(config, "ALERT_DB_POLL_INTERVAL_SECONDS", 60),
+        "monitorEmployeeDb": getattr(config, "ALERT_MONITOR_EMPLOYEE_DB", False),
+        "sendRecoveryEmail": getattr(config, "ALERT_SEND_RECOVERY_EMAIL", True),
+        "primaryHealthy": check_oracle_health(),
+    }
+
+
+@app.post("/api/system/alerts/test", tags=["Health"])
+def trigger_test_system_alert(
+    req: AlertTestRequest,
+    current_user=Depends(verify_admin_permission),
+):
+    """
+    Triggers a controlled test alert (`db_down`, `app_crash`, or `db_recovered`) to verify
+    email templates, masking, and SMTP delivery cleanly without disrupting production traffic.
+    """
+    kind = (req.type or "db_down").strip().lower()
+    if kind == "db_down":
+        result = notify_db_down(
+            component="Oracle Database (Diagnostic Test)",
+            error="Simulated ORA-12541: TNS listener could not be reached during alert test.",
+            db_target=_mask_connection_url(connection_url),
+            endpoint="POST /api/system/alerts/test",
+            async_dispatch=req.asyncDispatch,
+            bypass_cooldown=req.bypassCooldown,
+        )
+    elif kind == "db_recovered":
+        result = notify_db_recovered(
+            component="Oracle Database (Diagnostic Test)",
+            db_target=_mask_connection_url(connection_url),
+            async_dispatch=req.asyncDispatch,
+            bypass_cooldown=req.bypassCooldown,
+        )
+    elif kind == "app_crash":
+        try:
+            raise RuntimeError("Simulated unhandled application crash for alert verification.")
+        except RuntimeError as sim_exc:
+            result = notify_app_crash(
+                exc=sim_exc,
+                component="FastAPI Application (Diagnostic Test)",
+                endpoint="POST /api/system/alerts/test",
+                async_dispatch=req.asyncDispatch,
+                bypass_cooldown=req.bypassCooldown,
+            )
+    else:
+        return JSONResponse(
+            status_code=400,
+            content={"status": "error", "message": "Invalid test alert type. Use 'db_down', 'app_crash', or 'db_recovered'."},
+        )
+
+    return {
+        "status": "success" if result.get("sent") else "skipped",
+        "type": kind,
+        "result": result,
     }
 
 

@@ -842,3 +842,145 @@ Central Bank of India, Central Office, Mumbai
         "html_content": html_content,
         "text_content": text_content.strip()
     }
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 7. SYSTEM HEALTH, DB OUTAGE & APPLICATION CRASH ALERT TEMPLATE
+# ─────────────────────────────────────────────────────────────────────────────
+
+def render_system_incident_email(
+    incident_type: str,
+    component: str,
+    error_summary: str,
+    environment: str = "PROD",
+    timestamp_str: Optional[str] = None,
+    endpoint: Optional[str] = None,
+    db_target: Optional[str] = None,
+    traceback_text: Optional[str] = None,
+    portal_url: str = "http://localhost:5173",
+) -> Dict[str, str]:
+    """
+    Renders a clear diagnostic incident email for DB outages, unhandled crashes,
+    and DB recovery notifications without exposing raw credentials.
+    """
+    import html as html_lib
+
+    norm_type = (incident_type or "APP_CRASH").upper().strip()
+    is_recovery = norm_type == "DB_RECOVERED"
+    severity_label = "RESOLVED" if is_recovery else "CRITICAL"
+    accent_color = "#16a34a" if is_recovery else "#c0392b"
+    badge_bg = "#dcfce7" if is_recovery else "#fee2e2"
+    badge_border = "#86efac" if is_recovery else "#fca5a5"
+
+    title_map = {
+        "DB_DOWN": f"Database Down Alert ({component})",
+        "DB_RECOVERED": f"Database Restored ({component})",
+        "APP_CRASH": f"Application Unhandled Crash ({component})",
+    }
+    headline = title_map.get(norm_type, f"System Alert ({component})")
+    ts_display = timestamp_str or datetime.now().strftime("%d-%m-%Y %H:%M:%S")
+    subject = f"[{environment}] [{severity_label}] {headline}"
+
+    safe_component = html_lib.escape(str(component or "Unknown"))
+    safe_env = html_lib.escape(str(environment or "UNKNOWN"))
+    safe_summary = html_lib.escape(str(error_summary or "No error details available."))
+    safe_endpoint = html_lib.escape(str(endpoint)) if endpoint else "N/A (Background / Process Level)"
+    safe_db_target = html_lib.escape(str(db_target)) if db_target else "N/A"
+    safe_trace = html_lib.escape(str(traceback_text or "")).strip()
+
+    trace_block_html = ""
+    if safe_trace:
+        trace_block_html = f"""
+      <div style="margin-top: 18px;">
+        <div style="font-size: 12px; font-weight: 700; color: #334155; text-transform: uppercase; margin-bottom: 6px;">
+          Diagnostic Stack Trace
+        </div>
+        <pre style="background-color: #0f172a; color: #e2e8f0; padding: 14px; border-radius: 8px; font-size: 11.5px; line-height: 1.45; overflow-x: auto; white-space: pre-wrap; word-break: break-word; margin: 0;">{safe_trace}</pre>
+      </div>"""
+
+    html_content = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <style>
+    body {{ font-family: 'Segoe UI', Arial, sans-serif; background-color: #f1f5f9; margin: 0; padding: 24px 12px; color: #1e293b; }}
+    .container {{ max-width: 700px; margin: 0 auto; background-color: #ffffff; border-radius: 12px; overflow: hidden; border: 1px solid #cbd5e1; box-shadow: 0 4px 18px rgba(0, 73, 144, 0.08); }}
+    .notice-bar {{ background-color: #f8fafc; padding: 12px 24px; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; }}
+    .content-section {{ padding: 24px; }}
+    .card-box {{ background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px 18px; margin: 14px 0; }}
+  </style>
+</head>
+<body>
+  <div class="container">
+    {_render_cbi_header("SYSTEM HEALTH & INCIDENT MONITOR", accent_color)}
+
+    <div class="notice-bar">
+      <span style="font-size: 13.5px; font-weight: 800; color: {accent_color}; text-transform: uppercase;">{html_lib.escape(headline)}</span>
+      <span style="font-size: 12px; font-weight: 800; color: {accent_color}; background-color: {badge_bg}; padding: 3px 10px; border-radius: 4px; border: 1px solid {badge_border};">{severity_label} | {safe_env}</span>
+    </div>
+
+    <div class="content-section">
+      <div class="card-box">
+        <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+          <tr>
+            <td style="padding: 6px 0; color: #64748b; font-weight: 600; width: 32%;">Incident Type:</td>
+            <td style="font-weight: 700; color: {accent_color};">{html_lib.escape(norm_type)}</td>
+          </tr>
+          <tr>
+            <td style="padding: 6px 0; color: #64748b; font-weight: 600;">Environment Mode:</td>
+            <td style="font-weight: 700; color: #0f172a;">{safe_env}</td>
+          </tr>
+          <tr>
+            <td style="padding: 6px 0; color: #64748b; font-weight: 600;">Affected Component:</td>
+            <td style="font-weight: 700; color: #004990;">{safe_component}</td>
+          </tr>
+          <tr>
+            <td style="padding: 6px 0; color: #64748b; font-weight: 600;">Timestamp:</td>
+            <td style="color: #0f172a;">{html_lib.escape(ts_display)}</td>
+          </tr>
+          <tr>
+            <td style="padding: 6px 0; color: #64748b; font-weight: 600;">Endpoint / Source:</td>
+            <td style="color: #0f172a; font-family: monospace;">{safe_endpoint}</td>
+          </tr>
+          <tr>
+            <td style="padding: 6px 0; color: #64748b; font-weight: 600;">Database Target:</td>
+            <td style="color: #0f172a; font-family: monospace;">{safe_db_target}</td>
+          </tr>
+        </table>
+      </div>
+
+      <div style="background-color: {badge_bg}; border-left: 4px solid {accent_color}; padding: 12px 16px; margin: 16px 0; font-size: 13px; color: #1e293b; border-radius: 0 6px 6px 0;">
+        <div style="font-weight: 800; color: {accent_color}; margin-bottom: 4px;">Failure / Event Summary</div>
+        <div style="white-space: pre-wrap; word-break: break-word;">{safe_summary}</div>
+      </div>
+
+      {trace_block_html}
+    </div>
+
+    {_render_cbi_footer(portal_url)}
+  </div>
+</body>
+</html>
+"""
+
+    text_content = f"""
+CENTRAL BANK OF INDIA - PAPG PORTAL SYSTEM INCIDENT ALERT
+----------------------------------------------------------------------
+Severity    : {severity_label} ({environment})
+Incident    : {headline} [{norm_type}]
+Component   : {component}
+Timestamp   : {ts_display}
+Endpoint    : {endpoint or 'N/A'}
+DB Target   : {db_target or 'N/A'}
+
+Error Summary:
+{error_summary}
+"""
+    if traceback_text:
+        text_content += f"\nStack Trace:\n{traceback_text}\n"
+
+    return {
+        "subject": subject,
+        "html_content": html_content,
+        "text_content": text_content.strip(),
+    }

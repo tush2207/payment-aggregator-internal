@@ -197,9 +197,12 @@ export const ApplicationFlowTable = ({
               Rows per page:
             </Typography>
             <TextField
+              id="app-flow-rows-per-page"
+              name="rowsPerPage"
               select
               size="small"
               value={rowsPerPage}
+              inputProps={{ 'aria-label': 'Rows per page' }}
               onChange={(e) => onFilterChange && onFilterChange({ rowsPerPage: parseInt(e.target.value, 10), page: 1 })}
               sx={{ width: 80 }}
             >

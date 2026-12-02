@@ -1,16 +1,10 @@
 import React from 'react';
 import {
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
   Button,
   Box,
   Typography,
   TextField,
   Autocomplete,
-  Divider,
-  IconButton,
   Card,
   CardActionArea,
   Chip,
@@ -18,7 +12,6 @@ import {
   CircularProgress,
 } from '@mui/material';
 import {
-  Close,
   AdminPanelSettingsRounded,
   RestartAltRounded,
   CheckCircleRounded,
@@ -29,6 +22,7 @@ import {
   SearchRounded,
   PlaceRounded,
 } from '@mui/icons-material';
+import DialogWithHeader from '&src/components/Dialog/DialogWithHeader';
 import { useAdminRoleSwitcher } from '&src/hooks/useAdminRoleSwitcher';
 
 const ROLE_OPTIONS = [
@@ -89,72 +83,75 @@ export const AdminRoleSwitcherModal = ({ open, onClose, currentUser }) => {
   } = useAdminRoleSwitcher({ open, currentUser, onClose });
 
   return (
-    <Dialog
+    <DialogWithHeader
       open={open}
       onClose={onClose}
       maxWidth="sm"
-      fullWidth
+      headerText="Switch Role & Scope View"
+      subtitle="Digital Ambassador Portal Role & Location Simulator"
+      icon={
+        <Box
+          sx={{
+            width: 36,
+            height: 36,
+            borderRadius: '10px',
+            background: 'rgba(255,255,255,0.15)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexShrink: 0,
+          }}
+        >
+          <AdminPanelSettingsRounded sx={{ color: '#ffffff', fontSize: 24 }} />
+        </Box>
+      }
       PaperProps={{
         sx: {
           borderRadius: '20px',
           boxShadow: '0 24px 70px rgba(0,0,0,0.35)',
-          overflow: 'hidden',
           background: '#ffffff',
         },
       }}
-    >
-      <DialogTitle
-        sx={{
-          background: 'linear-gradient(90deg, #176FC1 0%, #135FA6 40%, #9B0A2E 80%, #CE0F3E 100%)',
-          backgroundColor: '#176FC1',
-          color: '#ffffff',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          py: 1.8,
-          px: 3,
-          boxShadow: '0 4px 20px rgba(0, 0, 0, 0.25)',
-          borderBottom: '3px solid #CE0F3E',
-        }}
-      >
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-          <Box
-            sx={{
-              width: 36,
-              height: 36,
-              borderRadius: '10px',
-              background: 'rgba(255,255,255,0.15)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
+      contentSx={{ p: 3 }}
+      actionsSx={{ px: 3, py: 2, justifyContent: 'space-between', bgcolor: '#f8fafc' }}
+      actions={
+        <>
+          <Button
+            startIcon={<RestartAltRounded />}
+            onClick={handleResetToDefault}
+            color="inherit"
+            sx={{ textTransform: 'none', fontWeight: 600, color: '#64748b', borderRadius: '8px' }}
           >
-            <AdminPanelSettingsRounded sx={{ color: '#ffffff', fontSize: 24 }} />
-          </Box>
-          <Box>
-            <Typography variant="h6" sx={{ fontWeight: 700, fontSize: '1.05rem', color: '#ffffff', lineHeight: 1.2 }}>
-              Switch Role & Scope View
-            </Typography>
-            <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.9)', fontSize: '0.75rem' }}>
-              Digital Ambassador Portal Role & Location Simulator
-            </Typography>
-          </Box>
-        </Box>
-        <IconButton
-          onClick={onClose}
-          size="small"
-          sx={{
-            color: '#ffffff',
-            bgcolor: 'rgba(255,255,255,0.15)',
-            borderRadius: '8px',
-            '&:hover': { bgcolor: 'rgba(255,255,255,0.3)' },
-          }}
-        >
-          <Close fontSize="small" />
-        </IconButton>
-      </DialogTitle>
+            Reset to Default CO
+          </Button>
 
-      <DialogContent sx={{ p: 3 }}>
+          <Box sx={{ display: 'flex', gap: 1.2 }}>
+            <Button onClick={onClose} sx={{ textTransform: 'none', fontWeight: 600, color: '#64748b', borderRadius: '8px' }}>
+              Cancel
+            </Button>
+            <Button
+              variant="contained"
+              startIcon={<CheckCircleRounded />}
+              onClick={handleApply}
+              sx={{
+                textTransform: 'none',
+                fontWeight: 700,
+                borderRadius: '10px',
+                background: 'linear-gradient(90deg, #CE0F3E 0%, #9B0A2E 100%)',
+                boxShadow: '0 4px 14px rgba(206, 15, 62, 0.35)',
+                px: 2.8,
+                py: 0.9,
+                '&:hover': {
+                  background: 'linear-gradient(90deg, #B20D35 0%, #850826 100%)',
+                },
+              }}
+            >
+              Apply View
+            </Button>
+          </Box>
+        </>
+      }
+    >
         {validationError && (
           <Alert severity="error" sx={{ mb: 2, borderRadius: '10px', py: 0.5 }}>
             {validationError}
@@ -370,46 +367,7 @@ export const AdminRoleSwitcherModal = ({ open, onClose, currentUser }) => {
             </Box>
           )}
         </Box>
-      </DialogContent>
-
-      <Divider />
-
-      <DialogActions sx={{ px: 3, py: 2, justifyContent: 'space-between', bgcolor: '#f8fafc' }}>
-        <Button
-          startIcon={<RestartAltRounded />}
-          onClick={handleResetToDefault}
-          color="inherit"
-          sx={{ textTransform: 'none', fontWeight: 600, color: '#64748b', borderRadius: '8px' }}
-        >
-          Reset to Default CO
-        </Button>
-
-        <Box sx={{ display: 'flex', gap: 1.2 }}>
-          <Button onClick={onClose} sx={{ textTransform: 'none', fontWeight: 600, color: '#64748b', borderRadius: '8px' }}>
-            Cancel
-          </Button>
-          <Button
-            variant="contained"
-            startIcon={<CheckCircleRounded />}
-            onClick={handleApply}
-            sx={{
-              textTransform: 'none',
-              fontWeight: 700,
-              borderRadius: '10px',
-              background: 'linear-gradient(90deg, #CE0F3E 0%, #9B0A2E 100%)',
-              boxShadow: '0 4px 14px rgba(206, 15, 62, 0.35)',
-              px: 2.8,
-              py: 0.9,
-              '&:hover': {
-                background: 'linear-gradient(90deg, #B20D35 0%, #850826 100%)',
-              },
-            }}
-          >
-            Apply View
-          </Button>
-        </Box>
-      </DialogActions>
-    </Dialog>
+    </DialogWithHeader>
   );
 };
 

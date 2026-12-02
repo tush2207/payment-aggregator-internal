@@ -41,16 +41,24 @@ EXEMPT_PATHS = (
     "/api/files",
     "/api/annexures/upload",
     "/api/annexures/download",
+    "/api/annexures/download-all",
 )
 
 
 class EndToEndCryptoMiddleware(BaseHTTPMiddleware):
     """
     FastAPI / Starlette Middleware providing transparent AES-256-GCM payload encryption
-    and decryption for all API requests and responses.
+    and decryption for all API requests and responses (identical pipeline in UAT & PROD).
     """
 
     async def dispatch(self, request: Request, call_next: Callable) -> Response:
+        """
+        Intercepts each HTTP request/response cycle:
+        1. Skips exempt paths (docs, health checks, crypto sandbox, file uploads/downloads).
+        2. Decrypts encrypted `{ "data": "<base64>" }` payloads before routing; enforces
+           encryption when `E2E_PAYLOAD_ENCRYPTION_FORCE` is active.
+        3. Re-wraps JSON responses from `/api/*` into minimal `{ "data": "<base64>", "status": <code> }`.
+        """
         path = request.url.path
 
         # Check if path is exempt from payload encryption
@@ -68,21 +76,17 @@ class EndToEndCryptoMiddleware(BaseHTTPMiddleware):
         ):
             return await call_next(request)
 
-        # Flag indicating whether the response should be encrypted
+        # Flag indicating whether the outgoing JSON response should be encrypted
         should_encrypt_response = False
 
-        # Header triggers:
-        # X-Encrypted-Payload: true, Accept-Encryption: aes256gcm, X-Cipher: aes256gcm
+        # Request headers signaling client encryption capability
         req_enc_header = request.headers.get("x-encrypted-payload", "").lower() in ("true", "1", "yes")
         accept_enc_header = "aes256gcm" in request.headers.get("accept-encryption", "").lower()
         encryption_enabled = getattr(config, "E2E_PAYLOAD_ENCRYPTION_ENABLED", False)
         forced_global = getattr(config, "E2E_PAYLOAD_ENCRYPTION_FORCE", False)
-        is_dev_or_uat = getattr(config, "IS_DEV", False) or getattr(config, "IS_UAT", False)
 
-        # In DEV or UAT mode, or when payload encryption is disabled, do NOT encrypt responses
-        if (is_dev_or_uat or not encryption_enabled) and not forced_global:
-            should_encrypt_response = False
-        elif req_enc_header or forced_global or (encryption_enabled and accept_enc_header):
+        # Enable response encryption consistently across both UAT & PROD when enabled
+        if encryption_enabled and (req_enc_header or forced_global or accept_enc_header):
             should_encrypt_response = True
 
         # ─────────────────────────────────────────────────────────────────────
@@ -104,7 +108,7 @@ class EndToEndCryptoMiddleware(BaseHTTPMiddleware):
                     if body_str.startswith(CIPHER_PREFIX) or body_str.startswith('"enc:aes256gcm:'):
                         clean_cipher = body_str.strip('"')
                         decrypted_str = decrypt_data(clean_cipher)
-                        if encryption_enabled and not is_dev_or_uat:
+                        if encryption_enabled:
                             should_encrypt_response = True
 
                     # Case B: Body is a JSON object containing an encrypted field
@@ -116,20 +120,28 @@ class EndToEndCryptoMiddleware(BaseHTTPMiddleware):
 
                         if isinstance(json_obj, dict):
                             cipher_val = (
-                                json_obj.get("encrypted_data")
+                                json_obj.get("data")
+                                or json_obj.get("encrypted_data")
                                 or json_obj.get("payload")
                                 or json_obj.get("ciphertext")
-                                or json_obj.get("data")
                             )
-                            if isinstance(cipher_val, str) and cipher_val.startswith(CIPHER_PREFIX):
+                            is_explicit_cipher = (
+                                isinstance(cipher_val, str)
+                                and (
+                                    cipher_val.startswith(CIPHER_PREFIX)
+                                    or req_enc_header
+                                    or forced_global
+                                )
+                            )
+                            if is_explicit_cipher:
                                 decrypted_str = decrypt_data(cipher_val)
-                                if encryption_enabled and not is_dev_or_uat:
+                                if encryption_enabled:
                                     should_encrypt_response = True
 
-                    # If request had X-Encrypted-Payload header and wasn't decrypted by prefix check
+                    # If request had X-Encrypted-Payload header and wasn't decrypted by JSON/prefix check
                     if decrypted_str is None and req_enc_header and body_str and (encryption_enabled or forced_global):
                         decrypted_str = decrypt_data(body_str)
-                        if encryption_enabled and not is_dev_or_uat:
+                        if encryption_enabled:
                             should_encrypt_response = True
 
                     # If payload was decrypted, replace the request body for downstream route handlers
@@ -137,20 +149,18 @@ class EndToEndCryptoMiddleware(BaseHTTPMiddleware):
                         new_bytes = decrypted_str.encode("utf-8")
                         request._body = new_bytes
 
-                        # Re-stream the decrypted payload into the request
                         async def receive_decrypted() -> Message:
                             return {"type": "http.request", "body": new_bytes, "more_body": False}
 
                         request._receive = receive_decrypted
-                    elif forced_global and body_str and not request.headers.get("content-type", "").startswith("multipart/form-data"):
-                        # In strict PROD enforcement mode, reject unencrypted requests
+                    elif forced_global and body_str and not content_type.startswith("multipart/form-data"):
                         return JSONResponse(
                             status_code=400,
                             content={
                                 "statusCode": 400,
                                 "status": "error",
                                 "error_code": "ENCRYPTION_REQUIRED",
-                                "message": "In PROD mode, all API payloads must be AES-256-GCM encrypted per RBI compliance.",
+                                "message": "All API payloads must be encrypted.",
                                 "data": None,
                             },
                         )
@@ -175,40 +185,49 @@ class EndToEndCryptoMiddleware(BaseHTTPMiddleware):
         # ─────────────────────────────────────────────────────────────────────
         # 3. OUTGOING RESPONSE ENCRYPTION INTERCEPTION
         # ─────────────────────────────────────────────────────────────────────
-        if should_encrypt_response and path.startswith("/api"):
+        resp_content_type = response.headers.get("content-type", "").lower()
+        is_json_response = "application/json" in resp_content_type
+        if should_encrypt_response and path.startswith("/api") and is_json_response:
+            resp_body = []
             try:
-                # Read response body
                 resp_body = [section async for section in response.body_iterator]
-                response.body_iterator = iter(resp_body)
                 raw_response_bytes = b"".join(resp_body)
-                raw_response_str = raw_response_bytes.decode("utf-8")
+                if not raw_response_bytes:
+                    async def _empty_iter():
+                        return
+                        yield b""
+                    response.body_iterator = _empty_iter()
+                    return response
 
-                # Encrypt the JSON response body
-                encrypted_ciphertext = encrypt_data(raw_response_str)
+                raw_response_str = raw_response_bytes.decode("utf-8")
+                encrypted_ciphertext = encrypt_data(raw_response_str, include_prefix=False)
 
                 payload_wrapper = {
-                    "encrypted": True,
-                    "cipher": "AES-256-GCM",
-                    "encrypted_data": encrypted_ciphertext,
-                    "original_status": response.status_code
+                    "data": encrypted_ciphertext,
+                    "status": response.status_code,
                 }
 
                 encrypted_json_bytes = json.dumps(payload_wrapper).encode("utf-8")
 
-                headers = dict(response.headers)
-                headers["content-length"] = str(len(encrypted_json_bytes))
-                headers["content-type"] = "application/json"
+                headers = {
+                    k: v
+                    for k, v in response.headers.items()
+                    if k.lower() not in ("content-length", "content-type")
+                }
                 headers["x-encrypted-payload"] = "true"
-                headers["x-cipher"] = "AES-256-GCM"
 
                 return Response(
                     content=encrypted_json_bytes,
                     status_code=response.status_code,
                     headers=headers,
-                    media_type="application/json"
+                    media_type="application/json",
                 )
             except Exception as exc:
                 logger.error(f"[CRYPTO MIDDLEWARE] Response encryption error: {exc}")
+                async def _fallback_iter():
+                    for chunk in resp_body:
+                        yield chunk
+                response.body_iterator = _fallback_iter()
                 return response
 
         return response

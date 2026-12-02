@@ -79,10 +79,15 @@ ACCESS_TOKEN_EXPIRE_MINUTES: int = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", 
 # Department code representing Central Office (CO) administrators
 CENTRAL_OFFICE_DEPARTMENT_CODE: str = os.getenv("CENTRAL_OFFICE_DEPARTMENT_CODE", "CO08646")
 
-# Admin Users allowed to perform full administrative actions and unmasked view
-# Parsed from comma-separated string in .env (e.g. "139822,115019,CE25000014,138922")
-_raw_admin_users = os.getenv("ADMIN_USERS", "139822,115019,CE25000014,138922")
+# Admin Users, Role Switcher Users & Read-Only Users loaded strictly from .env
+_raw_admin_users = os.getenv("ADMIN_USERS", "")
 ADMIN_USERS: list = [u.strip() for u in _raw_admin_users.split(",") if u.strip()]
+
+_raw_role_switcher_users = os.getenv("ROLE_SWITCHER_USERS", "")
+ROLE_SWITCHER_USERS: list = [u.strip() for u in _raw_role_switcher_users.split(",") if u.strip()]
+
+_raw_read_only_users = os.getenv("READ_ONLY_USERS", "")
+READ_ONLY_USERS: list = [u.strip() for u in _raw_read_only_users.split(",") if u.strip()]
 
 # ─────────────────────────────────────────────────────────────────────────────
 # 4. EMAIL & SMTP NOTIFICATION DISPATCH SERVICE
@@ -115,23 +120,48 @@ AGGREGATOR_PORTAL_URL: str = os.getenv("AGGREGATOR_PORTAL_URL", "http://localhos
 # ─────────────────────────────────────────────────────────────────────────────
 # 6. AES-256 DATA & PAYLOAD ENCRYPTION
 # ─────────────────────────────────────────────────────────────────────────────
-# 32-byte secret key (or passphrase) used for AES-256-GCM data encryption/decryption
-ENCRYPTION_KEY: str = os.getenv("ENCRYPTION_KEY", "CBI_PAPG_SECURE_AES256_KEY_2026_PROD#!")
+# Secret key / passphrase loaded strictly from .env (no hardcoded fallback)
+ENCRYPTION_KEY: str = os.getenv("ENCRYPTION_KEY", "").strip()
 
-# In DEV and UAT modes, payload encryption is closed/disabled unless explicitly turned on
+# In UAT and PROD modes, E2E payload encryption defaults to True (same behavior),
+# and can also be explicitly toggled via E2E_PAYLOAD_ENCRYPTION_ENABLED in .env.
 _enc_env = os.getenv("E2E_PAYLOAD_ENCRYPTION_ENABLED")
 if _enc_env is not None and _enc_env.strip() != "":
     E2E_PAYLOAD_ENCRYPTION_ENABLED: bool = _enc_env.lower() in ("true", "1", "t", "yes", "y")
 else:
-    E2E_PAYLOAD_ENCRYPTION_ENABLED: bool = False if (IS_DEV or IS_UAT) else True
+    E2E_PAYLOAD_ENCRYPTION_ENABLED: bool = True if (IS_UAT or IS_PROD) else False
 
 DATA_ENCRYPTION_ENABLED: bool = os.getenv("DATA_ENCRYPTION_ENABLED", "True").lower() in ("true", "1", "t", "yes", "y")
 
-# In DEV and UAT modes, encryption force is strictly False
-if IS_DEV or IS_UAT or not E2E_PAYLOAD_ENCRYPTION_ENABLED:
+# Force strict encrypted payloads whenever enabled and configured in .env (UAT & PROD parity)
+if not E2E_PAYLOAD_ENCRYPTION_ENABLED:
     E2E_PAYLOAD_ENCRYPTION_FORCE: bool = False
 else:
-    E2E_PAYLOAD_ENCRYPTION_FORCE: bool = os.getenv("E2E_PAYLOAD_ENCRYPTION_FORCE", "False").lower() in ("true", "1", "t", "yes", "y")
+    E2E_PAYLOAD_ENCRYPTION_FORCE: bool = os.getenv(
+        "E2E_PAYLOAD_ENCRYPTION_FORCE",
+        "True" if IS_PROD else "False",
+    ).lower() in ("true", "1", "t", "yes", "y")
+
+if (E2E_PAYLOAD_ENCRYPTION_ENABLED or DATA_ENCRYPTION_ENABLED) and not ENCRYPTION_KEY:
+    raise RuntimeError("ENCRYPTION_KEY must be set in backend/.env when encryption is enabled.")
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 7. SYSTEM HEALTH, DB OUTAGE & APPLICATION CRASH ALERTING (DEV, UAT & PROD)
+# ─────────────────────────────────────────────────────────────────────────────
+SYSTEM_ALERTS_ENABLED: bool = os.getenv("SYSTEM_ALERTS_ENABLED", "True").lower() in ("true", "1", "t", "yes", "y")
+
+_raw_alert_recipients = os.getenv("ALERT_RECIPIENT_EMAILS", "").strip()
+ALERT_RECIPIENT_EMAILS: list = [e.strip() for e in _raw_alert_recipients.split(",") if e.strip()]
+if not ALERT_RECIPIENT_EMAILS and DEV_TEST_EMAIL:
+    ALERT_RECIPIENT_EMAILS = [e.strip() for e in DEV_TEST_EMAIL.split(",") if e.strip()]
+
+_raw_alert_cc = os.getenv("ALERT_CC_EMAILS", "").strip()
+ALERT_CC_EMAILS: list = [e.strip() for e in _raw_alert_cc.split(",") if e.strip()]
+
+ALERT_COOLDOWN_SECONDS: int = max(0, int(os.getenv("ALERT_COOLDOWN_SECONDS", "300")))
+ALERT_DB_POLL_INTERVAL_SECONDS: int = max(5, int(os.getenv("ALERT_DB_POLL_INTERVAL_SECONDS", "60")))
+ALERT_MONITOR_EMPLOYEE_DB: bool = os.getenv("ALERT_MONITOR_EMPLOYEE_DB", "False").lower() in ("true", "1", "t", "yes", "y")
+ALERT_SEND_RECOVERY_EMAIL: bool = os.getenv("ALERT_SEND_RECOVERY_EMAIL", "True").lower() in ("true", "1", "t", "yes", "y")
 
 
 

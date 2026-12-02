@@ -8,7 +8,7 @@ import {
   Stack,
   TextField,
 } from '@mui/material';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import PropTypes from 'prop-types';
 import TextFieldLabel from '&src/components/Label';
 import { numberInputWithoutArrowsSX } from '&src/utils';
@@ -16,6 +16,7 @@ import { Box } from '@mui/system';
 
 // ========== FormField ==========
 export function FormField({
+  id,
   label,
   name,
   value,
@@ -31,40 +32,43 @@ export function FormField({
   view = false,
   ...rest
 }) {
+  const autoId = useId();
+  const fieldId = id || (name ? `${name}-${autoId}` : autoId);
   return (
     <>
-      <TextFieldLabel label={label} required={required} />
-      {view ?
+      {label ? <TextFieldLabel label={label} required={required} /> : null}
+      {view ? (
         <TextFieldLabel label={value} />
-        :
-        <>
-          <TextField
-            name={name}
-            value={value}
-            onBlur={onBlur}
-            onChange={onChange}
-            type={type}
-            error={error !== undefined ? Boolean(error) : Boolean(helperText)}
-            helperText={helperText}
-            fullWidth
-            disabled={disabled}
-            size={size}
-            placeholder={placeholder || `Enter ${label}`}
-            {...rest}
-          />
-        </>}
+      ) : (
+        <TextField
+          id={fieldId}
+          name={name}
+          value={value}
+          onBlur={onBlur}
+          onChange={onChange}
+          type={type}
+          error={error !== undefined ? Boolean(error) : Boolean(helperText)}
+          helperText={helperText}
+          fullWidth
+          disabled={Boolean(disabled)}
+          size={size}
+          placeholder={placeholder || (label ? `Enter ${label}` : '')}
+          {...rest}
+        />
+      )}
     </>
-
   );
 }
 
 FormField.propTypes = {
-  label: PropTypes.string.isRequired,
+  id: PropTypes.string,
+  label: PropTypes.string,
   name: PropTypes.string.isRequired,
   value: PropTypes.any,
   onChange: PropTypes.func,
   onBlur: PropTypes.func,
   helperText: PropTypes.string,
+  error: PropTypes.bool,
   type: PropTypes.string,
   disabled: PropTypes.bool,
   size: PropTypes.string,
@@ -73,6 +77,7 @@ FormField.propTypes = {
 
 // ========== TextAreaField ==========
 export function TextAreaField({
+  id,
   label,
   name,
   value,
@@ -86,13 +91,16 @@ export function TextAreaField({
   disabled,
   placeholder
 }) {
+  const autoId = useId();
+  const fieldId = id || (name ? `${name}-${autoId}` : autoId);
   return (
     <>
-      <TextFieldLabel label={label} required={required} />
+      {label ? <TextFieldLabel label={label} required={required} /> : null}
       <TextField
-        autoComplete='new-text'
-        disabled={disabled}
-        name={name}
+        id={fieldId}
+        autoComplete="off"
+        disabled={Boolean(disabled)}
+        name={name || fieldId}
         value={value}
         onBlur={onBlur}
         onChange={onChange}
@@ -103,13 +111,14 @@ export function TextAreaField({
         multiline
         rows={rows}
         size={size}
-        placeholder={placeholder || `Enter ${label}`}
+        placeholder={placeholder || (label ? `Enter ${label}` : '')}
       />
     </>
   );
 }
 
 TextAreaField.propTypes = {
+  id: PropTypes.string,
   label: PropTypes.string,
   name: PropTypes.string,
   value: PropTypes.any,
@@ -123,6 +132,7 @@ TextAreaField.propTypes = {
 
 // ========== DateField ==========
 export function DateField({
+  id,
   label,
   name,
   value,
@@ -132,17 +142,22 @@ export function DateField({
   error,
   size = 'small',
   required,
+  disabled,
 }) {
+  const autoId = useId();
+  const fieldId = id || (name ? `${name}-${autoId}` : autoId);
   const today = new Date().toISOString().split('T')[0];
 
   return (
     <>
-      <TextFieldLabel label={label} required={required} />
+      {label ? <TextFieldLabel label={label} required={required} /> : null}
       <TextField
+        id={fieldId}
         name={name}
         value={value}
         onBlur={onBlur}
         onChange={onChange}
+        disabled={Boolean(disabled)}
         type="date"
         error={error !== undefined ? Boolean(error) : Boolean(helperText)}
         helperText={helperText}
@@ -155,7 +170,8 @@ export function DateField({
 }
 
 DateField.propTypes = {
-  label: PropTypes.string.isRequired,
+  id: PropTypes.string,
+  label: PropTypes.string,
   name: PropTypes.string.isRequired,
   value: PropTypes.any,
   onChange: PropTypes.func,
@@ -164,10 +180,12 @@ DateField.propTypes = {
   error: PropTypes.bool,
   size: PropTypes.string,
   required: PropTypes.bool,
+  disabled: PropTypes.bool,
 };
 
 // ========== EmailField ==========
 export function EmailField({
+  id,
   label = 'Email',
   name,
   value,
@@ -179,16 +197,20 @@ export function EmailField({
   size = 'small',
   disabled
 }) {
+  const autoId = useId();
+  const fieldId = id || (name ? `${name}-${autoId}` : autoId);
   return (
     <>
-      <TextFieldLabel label={label} required={required} />
+      {label ? <TextFieldLabel label={label} required={required} /> : null}
       <TextField
-        disabled={disabled}
+        id={fieldId}
+        disabled={Boolean(disabled)}
         name={name}
         value={value}
         onBlur={onBlur}
         onChange={onChange}
         type="email"
+        autoComplete="email"
         error={error !== undefined ? Boolean(error) : Boolean(helperText)}
         helperText={helperText}
         fullWidth
@@ -200,6 +222,7 @@ export function EmailField({
 }
 
 EmailField.propTypes = {
+  id: PropTypes.string,
   label: PropTypes.string,
   name: PropTypes.string.isRequired,
   value: PropTypes.any,
@@ -213,6 +236,7 @@ EmailField.propTypes = {
 
 // ========== NumberField ==========
 export function NumberField({
+  id,
   label,
   name,
   value,
@@ -226,10 +250,13 @@ export function NumberField({
   InputProps,
   disabled
 }) {
+  const autoId = useId();
+  const fieldId = id || (name ? `${name}-${autoId}` : autoId);
   return (
     <>
-      <TextFieldLabel label={label} required={required} />
+      {label ? <TextFieldLabel label={label} required={required} /> : null}
       <TextField
+        id={fieldId}
         name={name}
         value={value}
         onBlur={onBlur}
@@ -238,9 +265,9 @@ export function NumberField({
         error={error !== undefined ? Boolean(error) : Boolean(helperText)}
         helperText={helperText}
         fullWidth
-        disabled={disabled}
+        disabled={Boolean(disabled)}
         size={size}
-        placeholder={placeholder || `Enter ${label}`}
+        placeholder={placeholder || (label ? `Enter ${label}` : '')}
         inputProps={{
           min: 0,
         }}
@@ -254,7 +281,8 @@ export function NumberField({
 }
 
 NumberField.propTypes = {
-  label: PropTypes.string.isRequired,
+  id: PropTypes.string,
+  label: PropTypes.string,
   name: PropTypes.string.isRequired,
   value: PropTypes.any,
   onChange: PropTypes.func,
@@ -276,6 +304,7 @@ MobileNoField.propTypes = NumberField.propTypes;
 
 // ========== Pass Field ==========
 export function PasswordField({
+  id,
   label = 'Password',
   name,
   value,
@@ -287,13 +316,16 @@ export function PasswordField({
   size = 'small',
   required,
 }) {
+  const autoId = useId();
+  const fieldId = id || (name ? `${name}-${autoId}` : autoId);
   const [showPassword, setShowPassword] = useState(false);
   const togglePasswordVisibility = () => setShowPassword(prev => !prev);
 
   return (
     <>
-      <TextFieldLabel label={label} required={required} />
+      {label ? <TextFieldLabel label={label} required={required} /> : null}
       <TextField
+        id={fieldId}
         name={name}
         value={value}
         onBlur={onBlur}
@@ -309,7 +341,7 @@ export function PasswordField({
         InputProps={{
           endAdornment: (
             <InputAdornment position="end">
-              <IconButton onClick={togglePasswordVisibility} edge="end">
+              <IconButton onClick={togglePasswordVisibility} edge="end" aria-label="toggle password visibility">
                 {showPassword ? <VisibilityOff /> : <Visibility />}
               </IconButton>
             </InputAdornment>
@@ -321,6 +353,7 @@ export function PasswordField({
 }
 
 PasswordField.propTypes = {
+  id: PropTypes.string,
   label: PropTypes.string,
   name: PropTypes.string.isRequired,
   value: PropTypes.any,
@@ -335,6 +368,7 @@ PasswordField.propTypes = {
 
 // ========== SelectField ==========
 export function SelectField({
+  id,
   label,
   name,
   value,
@@ -345,10 +379,13 @@ export function SelectField({
   required,
   size = 'small',
 }) {
+  const autoId = useId();
+  const fieldId = id || (name ? `${name}-${autoId}` : autoId);
   return (
     <>
-      <TextFieldLabel label={label} required={required} />
+      {label ? <TextFieldLabel label={label} required={required} /> : null}
       <Select
+        id={fieldId}
         name={name}
         value={value}
         onBlur={onBlur}
@@ -365,7 +402,8 @@ export function SelectField({
 }
 
 SelectField.propTypes = {
-  label: PropTypes.string.isRequired,
+  id: PropTypes.string,
+  label: PropTypes.string,
   name: PropTypes.string.isRequired,
   value: PropTypes.any,
   onChange: PropTypes.func,
@@ -377,7 +415,9 @@ SelectField.propTypes = {
 };
 
 
-export const ChipInput = ({ label = "Add Service", value = [], placeholder = "Enter service", onChange }) => {
+export const ChipInput = ({ id, label = "Add Service", value = [], placeholder = "Enter service", onChange }) => {
+  const autoId = useId();
+  const fieldId = id || autoId;
   const [inputValue, setInputValue] = useState("");
   const [chips, setChips] = useState(value || []);
   const [services, setServices] = useState(value || []);
@@ -408,13 +448,15 @@ export const ChipInput = ({ label = "Add Service", value = [], placeholder = "En
   // Notify parent of changes
   useEffect(() => {
     onChange?.(services);
-  }, [services]);
+  }, [services, onChange]);
 
   return (
     <Box>
-      <TextFieldLabel label={label} />
+      {label ? <TextFieldLabel label={label} /> : null}
       <Stack direction="row" spacing={1}>
         <TextField
+          id={fieldId}
+          name="chipInput"
           size="small"
           placeholder={placeholder}
           value={inputValue}

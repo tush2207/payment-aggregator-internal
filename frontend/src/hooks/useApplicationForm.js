@@ -108,7 +108,6 @@ const useApplicationForm = ({
   }, [updateDetails, userDetails]);
 
 
-  console.log(formClosed, 'formClosed');
   useEffect(() => {
     if (!formClosed) {
       resetForm();

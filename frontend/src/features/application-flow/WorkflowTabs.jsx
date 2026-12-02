@@ -21,7 +21,7 @@ import {
   selectUserRole,
 } from "&src/store/applicationFlowSlice";
 import applicationServices from "&src/services/applications";
-import { isUserAdmin } from "&src/utils";
+import { isUserAdmin, isUserReadOnly } from "&src/utils";
 
 // Reusable child components
 import ProjectDetailsTable from '&src/features/application-flow/ProjectDetailsTable';
@@ -148,8 +148,7 @@ export default function WorkflowTabs() {
     }
   }, []);
   const isAdmin = isUserAdmin(userDetails);
-  const currentUserId = sessionStorage.getItem('userId') || sessionStorage.getItem('user_id') || userDetails.employeeId || userDetails.pfNumber;
-  const isReadOnlyUser = String(currentUserId) === '115019' || !isAdmin;
+  const isReadOnlyUser = isUserReadOnly(userDetails) || !isAdmin;
   const isRejected = selectedApplication?.status?.toLowerCase()?.includes('reject') || Boolean(selectedApplication?.reasonOfRejection) || Boolean(selectedApplication?.rejectedDate);
 
   const canEdit =

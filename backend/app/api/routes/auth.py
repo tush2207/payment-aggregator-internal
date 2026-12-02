@@ -194,71 +194,79 @@ async def login_unified(
         )
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 2. DEV TOKEN & DEV LOGIN BYPASS (Used in DEV & UAT Modes)
+# 2. UAT / DEV ROLE SELECTOR & TOKEN ENDPOINTS (Loaded from uat_users.json)
 # ─────────────────────────────────────────────────────────────────────────────
-ROLE_DEFAULT_EMP_IDS = {
-    "CO": "145538",
-    "ZO": "145539",
-    "RO": "145540",
-    "BO": "145541",
-    "ADMIN": "145538",
-}
+from app.core.uat_config import get_uat_roles_summary, get_uat_user, is_uat_enabled
+
+
+@router.get("/auth/uat-roles")
+@router.get("/api/auth/uat-roles")
+def get_uat_roles():
+    """Returns configured UAT role profiles from uat_users.json only when UAT/DEV mode is active."""
+    if not is_uat_enabled():
+        return {"enabled": False, "roles": []}
+    return {"enabled": True, "roles": get_uat_roles_summary()}
+
 
 @router.get("/auth/dev-token")
 @router.get("/api/auth/dev-token")
 @router.get("/api/dev-token")
 @router.get("/dev-token")
 def dev_token_get(
-    pfId: str = "145538",
+    pfId: str = "",
     role: Optional[str] = None,
     emp_db: Optional[Session] = Depends(get_employee_db),
     primary_db: Session = Depends(get_db),
 ):
+    if not is_uat_enabled():
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="UAT/DEV token login is disabled in production mode.",
+        )
+
     clean_id = str(pfId or "").strip()
     target_role = (role or "").strip().upper() or None
+    uat_entry = get_uat_user(identifier=clean_id, role=target_role)
 
-    # Map role name to standard authentic staff ID if pfId is a role token
-    if clean_id.upper() in ROLE_DEFAULT_EMP_IDS:
-        target_role = target_role or clean_id.upper()
-        clean_id = ROLE_DEFAULT_EMP_IDS[clean_id.upper()]
-    elif not clean_id:
-        clean_id = ROLE_DEFAULT_EMP_IDS.get(target_role or "CO", "145538")
+    if not clean_id or clean_id.upper() in ("CO", "ZO", "RO", "BO", "ADMIN"):
+        if uat_entry:
+            clean_id = str(uat_entry.get("pfId", "")).strip()
+            target_role = target_role or str(uat_entry.get("role", "CO")).strip().upper()
+
+    if not clean_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="A valid PF ID or configured UAT role is required.",
+        )
 
     repo = EmployeeRepository(emp_db) if emp_db else EmployeeRepository(primary_db)
     emp = repo.get_by_id(clean_id)
     if not emp and primary_db:
         emp = EmployeeRepository(primary_db).get_by_id(clean_id)
 
-    # In DEV / UAT mode, if employee not yet in DB, provision clean profile
-    if not emp:
-        resolved_role = target_role or "CO"
-        role_titles = {
-            "CO": ("Central Office Administrator", "Chief Manager", 1000, "Central Office Mumbai", 100, "Corporate Office", 0, "Central Office", "CO08646"),
-            "ZO": ("West Zonal Head", "Zonal Manager", 1002, "West Zonal Office", 10, "Mumbai Metropolitan Region", 1, "West Zone", "ZO001"),
-            "RO": ("Mumbai South Regional Head", "Regional Manager", 1003, "Mumbai South Regional Office", 10, "Mumbai Region", 1, "West Zone", "RO001"),
-            "BO": ("Mumbai Main Branch Officer", "Branch Manager", 1001, "Mumbai Main Branch", 10, "Mumbai Region", 1, "West Zone", "BO001"),
-        }
-        meta = role_titles.get(resolved_role, role_titles["CO"])
+    # In DEV / UAT mode, provision profile from uat_users.json if present and not yet in DB
+    if not emp and uat_entry:
+        resolved_role = target_role or str(uat_entry.get("role", "CO")).strip().upper()
         try:
             from app.model.models import EmployeeInDB
             target_db = emp_db if emp_db else primary_db
-            if target_db:
+            if target_db and str(clean_id).isdigit():
                 new_emp = EmployeeInDB(
-                    id=int(clean_id) if clean_id.isdigit() else 145538,
-                    name=meta[0],
-                    email=f"{resolved_role.lower()}@cbi.co.in",
-                    phone="9820011223",
-                    designation=meta[1],
-                    grade="Scale-IV",
-                    department="Banking Operations",
-                    dept_cd=meta[8],
+                    id=int(clean_id),
+                    name=uat_entry.get("name") or uat_entry.get("title") or f"Officer ({clean_id})",
+                    email=uat_entry.get("email") or "",
+                    phone=uat_entry.get("phone") or "",
+                    designation=uat_entry.get("designation") or "",
+                    grade=uat_entry.get("grade") or "",
+                    department=uat_entry.get("department") or "",
+                    dept_cd=uat_entry.get("dept_cd") or "",
                     location_type=resolved_role,
-                    branch_id=meta[2],
-                    branch_name=meta[3],
-                    region_id=meta[4],
-                    region_name=meta[5],
-                    zone_id=meta[6],
-                    zone_name=meta[7],
+                    branch_id=uat_entry.get("branch_id") or 0,
+                    branch_name=uat_entry.get("branch_name") or "",
+                    region_id=uat_entry.get("region_id") or 0,
+                    region_name=uat_entry.get("region_name") or "",
+                    zone_id=uat_entry.get("zone_id") or 0,
+                    zone_name=uat_entry.get("zone_name") or "",
                     is_active="Y",
                 )
                 target_db.merge(new_emp)
@@ -267,33 +275,44 @@ def dev_token_get(
         except Exception:
             pass
 
-    resolved_role = target_role or getattr(emp, "LocationType", None) or "CO"
+    if not emp and not uat_entry:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Employee ID '{clean_id}' not found in employee directory or UAT configuration.",
+        )
+
+    resolved_role = target_role or (getattr(emp, "LocationType", None) if emp else None) or str((uat_entry or {}).get("role", "CO"))
     token = create_access_token(
         data={"sub": clean_id, "role": resolved_role},
         expires_delta=timedelta(minutes=config.ACCESS_TOKEN_EXPIRE_MINUTES),
     )
-    employee_details = _build_employee_details(emp, resolved_role) if emp else {
-        "employeeName": f"Central Bank Officer ({resolved_role})",
-        "pfId": clean_id,
-        "employeeId": clean_id,
-        "role": resolved_role,
-        "branchId": 1000,
-        "branchName": "Central Office Mumbai",
-        "locationType": resolved_role,
-        "regionId": 100,
-        "regionName": "Corporate Office",
-        "zoneId": 0,
-        "zoneName": "Central Office",
-        "email": f"{resolved_role.lower()}@cbi.co.in",
-        "mobileNo": "9820011223",
-        "department": "Operations",
-        "deptCd": "CO08646",
-        "designation": "Officer",
-        "scale": "Scale-IV",
-        "grade": "Scale-IV",
-        "active": True,
-        "isAdmin": resolved_role in ("ADMIN", "CO"),
-    }
+
+    if emp:
+        employee_details = _build_employee_details(emp, resolved_role)
+    else:
+        employee_details = {
+            "employeeName": uat_entry.get("name") or uat_entry.get("title") or "",
+            "pfId": clean_id,
+            "employeeId": clean_id,
+            "role": resolved_role,
+            "branchId": uat_entry.get("branch_id") or 0,
+            "branchName": uat_entry.get("branch_name") or "",
+            "locationType": resolved_role,
+            "regionId": uat_entry.get("region_id") or 0,
+            "regionName": uat_entry.get("region_name") or "",
+            "zoneId": uat_entry.get("zone_id") or 0,
+            "zoneName": uat_entry.get("zone_name") or "",
+            "email": uat_entry.get("email") or "",
+            "mobileNo": uat_entry.get("phone") or "",
+            "department": uat_entry.get("department") or "",
+            "deptCd": uat_entry.get("dept_cd") or "",
+            "designation": uat_entry.get("designation") or "",
+            "scale": uat_entry.get("grade") or "",
+            "grade": uat_entry.get("grade") or "",
+            "active": True,
+            "isAdmin": clean_id in config.ADMIN_USERS or resolved_role in ("ADMIN", "CO"),
+            "canSwitchRole": clean_id in getattr(config, "ROLE_SWITCHER_USERS", []),
+        }
 
     return {
         "statusCode": 200,
@@ -323,13 +342,6 @@ async def dev_login(
 ):
     emp_id = str(request.pfId or request.username or "").strip()
     target_role = (getattr(request, "role", None) or "").strip().upper() or None
-
-    if emp_id.upper() in ROLE_DEFAULT_EMP_IDS:
-        target_role = target_role or emp_id.upper()
-        emp_id = ROLE_DEFAULT_EMP_IDS[emp_id.upper()]
-    elif not emp_id:
-        emp_id = ROLE_DEFAULT_EMP_IDS.get(target_role or "CO", "145538")
-
     return dev_token_get(pfId=emp_id, role=target_role, emp_db=emp_db, primary_db=primary_db)
 
 # ─────────────────────────────────────────────────────────────────────────────

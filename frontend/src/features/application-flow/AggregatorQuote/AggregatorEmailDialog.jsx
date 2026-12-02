@@ -1,11 +1,6 @@
 import React from "react";
 import {
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
   Typography,
-  IconButton,
   Box,
   Paper,
   Table,
@@ -23,8 +18,9 @@ import {
   FormControlLabel,
   Button,
 } from "@mui/material";
-import { EmailOutlined, OpenInNew, Close } from "@mui/icons-material";
+import { EmailOutlined, OpenInNew } from "@mui/icons-material";
 import dayjs from "dayjs";
+import DialogWithHeader from "&src/components/Dialog/DialogWithHeader";
 
 /**
  * Official Central Bank of India Quotation Request Email Preview & Confirmation Modal.
@@ -83,44 +79,71 @@ export const AggregatorEmailDialog = ({
   setQuoteConsent,
 }) => {
   return (
-    <Dialog
+    <DialogWithHeader
       fullScreen
       open={open}
       onClose={onClose}
-      PaperProps={{ sx: { borderRadius: "16px", overflow: "hidden" } }}
-    >
-      <DialogTitle
-        sx={{
-          background: "linear-gradient(90deg, #176FC1 0%, #135FA6 40%, #9B0A2E 80%, #CE0F3E 100%)",
-          color: "#ffffff",
-          fontWeight: 800,
-          fontSize: "1.05rem",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          py: 2,
-          px: 3,
-          boxShadow: "0 4px 16px rgba(0, 0, 0, 0.2)",
-          borderBottom: "3px solid #CE0F3E",
-        }}
-      >
-        <Box display="flex" alignItems="center" gap={1.2}>
-          <EmailOutlined sx={{ color: "#ffffff" }} />
-          <span style={{ color: "#ffffff" }}>Quotation Request Email Preview &amp; Confirmation</span>
-        </Box>
-        <Stack direction="row" spacing={1.5} alignItems="center">
-          <Chip
-            label="Ready to Dispatch"
-            size="small"
-            sx={{ bgcolor: "#dcfce7", color: "#15803d", fontWeight: 800, fontSize: "11px" }}
-          />
-          <IconButton onClick={onClose} sx={{ color: "#ffffff" }} size="small">
-            <Close fontSize="small" />
-          </IconButton>
-        </Stack>
-      </DialogTitle>
+      headerText="Quotation Request Email Preview & Confirmation"
+      icon={EmailOutlined}
+      headerRight={
+        <Chip
+          label="Ready to Dispatch"
+          size="small"
+          sx={{ bgcolor: "#dcfce7", color: "#15803d", fontWeight: 800, fontSize: "11px" }}
+        />
+      }
+      contentSx={{ p: { xs: 2, sm: 3 }, bgcolor: "#f8fafc" }}
+      actionsSx={{ p: 2.5, bgcolor: "#ffffff", justifyContent: "space-between" }}
+      actions={
+        <>
+          <Button
+            variant="outlined"
+            color="primary"
+            startIcon={<OpenInNew />}
+            onClick={() => {
+              const emails = dispatchedAggregators.map((a) => a.email).filter(Boolean).join(",");
+              const dueDateStr = emailDeadline || (endDate ? (typeof endDate === "string" ? endDate : dayjs(endDate).format("DD/MM/YYYY")) : "Within 48 Hours");
+              const subject = encodeURIComponent(emailSubject || `[Action Required] Request for Quotation: Application #${applicationId} (${customerDetails?.category || "General"}) [Due: ${dueDateStr}] - Central Bank of India`);
+              const modesText = emailModes || (requestedChannels.length > 0 ? requestedChannels.join(" / ") : "Credit Cards / Debit Cards / Net Banking / UPI");
 
-      <DialogContent sx={{ p: { xs: 2, sm: 3 }, bgcolor: "#f8fafc" }}>
+              const body = encodeURIComponent(
+                `Dear Partner,\n\nCentral Bank of India has initiated a commercial quotation request for Application #${applicationId}.\n\nCOMMERCIAL PARAMETERS:\n- Application ID: #${applicationId}\n- Category: ${emailCategory || customerDetails?.category || "N/A"}\n- Modes of Collection: ${modesText}\n- Average Ticket Size: ${emailAvgTicket || `₹ ${Number(customerDetails?.avgTransactionSize || 0).toLocaleString()}`}\n- Expected Annual Volume: ${emailExpectedTxns || `₹ ${Number(customerDetails?.totalAnnualTransaction || customerDetails?.aggregateDepositAmt || 0).toLocaleString()}`}\n- Submission Due: ${dueDateStr}\n\nPlease log in to the Payment Aggregator Portal to submit your quotation rates.\n\nRegards,\nCentral Bank of India\nNeo Banking & Emerging Technologies`
+              );
+              window.open(`mailto:${emails}?subject=${subject}&body=${body}`, "_blank");
+            }}
+            sx={{ textTransform: "none", fontWeight: 700, borderRadius: "6px" }}
+          >
+            Open in Email Client (mailto:)
+          </Button>
+
+          <Stack direction="row" spacing={1.5}>
+            <Button
+              variant="outlined"
+              color="inherit"
+              onClick={onClose}
+              sx={{ textTransform: "none", fontWeight: 700, borderRadius: "6px" }}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="contained"
+              color="primary"
+              disabled={!quoteConsent || loading}
+              onClick={onConfirmSend}
+              sx={{
+                background: quoteConsent ? "linear-gradient(135deg, #0E4F8D 0%, #176FC1 100%)" : "#cbd5e1",
+                textTransform: "none",
+                fontWeight: 800,
+                px: 3,
+                borderRadius: "6px",
+              }}
+            >
+              {loading ? "Sending..." : "🚀 Confirm & Dispatch Quotation Requests"}
+            </Button>
+          </Stack>
+        </>
+      }
+    >
         {/* Recipient Aggregator Chips */}
         <Box sx={{ mb: 2.5, p: 2, bgcolor: "#ffffff", borderRadius: "10px", border: "1px solid #e2e8f0" }}>
           <Box display="flex" alignItems="center" justifyContent="space-between" mb={1}>
@@ -572,56 +595,7 @@ export const AggregatorEmailDialog = ({
             />
           </Box>
         </Paper>
-      </DialogContent>
-
-      <DialogActions sx={{ p: 2.5, bgcolor: "#ffffff", borderTop: "1px solid #e2e8f0", justifyContent: "space-between" }}>
-        <Button
-          variant="outlined"
-          color="primary"
-          startIcon={<OpenInNew />}
-          onClick={() => {
-            const emails = dispatchedAggregators.map((a) => a.email).filter(Boolean).join(",");
-            const dueDateStr = emailDeadline || (endDate ? (typeof endDate === "string" ? endDate : dayjs(endDate).format("DD/MM/YYYY")) : "Within 48 Hours");
-            const subject = encodeURIComponent(emailSubject || `[Action Required] Request for Quotation: Application #${applicationId} (${customerDetails?.category || "General"}) [Due: ${dueDateStr}] - Central Bank of India`);
-            const modesText = emailModes || (requestedChannels.length > 0 ? requestedChannels.join(" / ") : "Credit Cards / Debit Cards / Net Banking / UPI");
-
-            const body = encodeURIComponent(
-              `Dear Partner,\n\nCentral Bank of India has initiated a commercial quotation request for Application #${applicationId}.\n\nCOMMERCIAL PARAMETERS:\n- Application ID: #${applicationId}\n- Category: ${emailCategory || customerDetails?.category || "N/A"}\n- Modes of Collection: ${modesText}\n- Average Ticket Size: ${emailAvgTicket || `₹ ${Number(customerDetails?.avgTransactionSize || 0).toLocaleString()}`}\n- Expected Annual Volume: ${emailExpectedTxns || `₹ ${Number(customerDetails?.totalAnnualTransaction || customerDetails?.aggregateDepositAmt || 0).toLocaleString()}`}\n- Submission Due: ${dueDateStr}\n\nPlease log in to the Payment Aggregator Portal to submit your quotation rates.\n\nRegards,\nCentral Bank of India\nNeo Banking & Emerging Technologies`
-            );
-            window.open(`mailto:${emails}?subject=${subject}&body=${body}`, "_blank");
-          }}
-          sx={{ textTransform: "none", fontWeight: 700, borderRadius: "6px" }}
-        >
-          Open in Email Client (mailto:)
-        </Button>
-
-        <Stack direction="row" spacing={1.5}>
-          <Button
-            variant="outlined"
-            color="inherit"
-            onClick={onClose}
-            sx={{ textTransform: "none", fontWeight: 700, borderRadius: "6px" }}
-          >
-            Cancel
-          </Button>
-          <Button
-            variant="contained"
-            color="primary"
-            disabled={!quoteConsent || loading}
-            onClick={onConfirmSend}
-            sx={{
-              background: quoteConsent ? "linear-gradient(135deg, #0E4F8D 0%, #176FC1 100%)" : "#cbd5e1",
-              textTransform: "none",
-              fontWeight: 800,
-              px: 3,
-              borderRadius: "6px",
-            }}
-          >
-            {loading ? "Sending..." : "🚀 Confirm & Dispatch Quotation Requests"}
-          </Button>
-        </Stack>
-      </DialogActions>
-    </Dialog>
+    </DialogWithHeader>
   );
 };
 

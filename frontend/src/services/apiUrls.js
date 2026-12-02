@@ -2,7 +2,8 @@ const ApiUrls = {
   // ---------------- Auth ----------------
   LOGIN: '/auth/login',
   LEGACY_LOGIN: '/token',
-  DEV_LOGIN: '/api/dev-login',
+  DEV_LOGIN: '/dev-login',
+  UAT_ROLES: '/auth/uat-roles',
   GET_USER_DETAILS: (userId) => `/get-user-details/${userId}`,
 
   // ---------------- Locations ----------------

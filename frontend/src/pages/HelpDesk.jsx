@@ -409,9 +409,12 @@ const ManageHelpDesk = () => {
         <Box display="flex" alignItems="center" gap={1}>
           <Typography variant="caption" color="text.secondary">Rows per page:</Typography>
           <TextField
+            id="helpdesk-rows-per-page"
+            name="rowsPerPage"
             select
             size="small"
             value={rowsPerPage}
+            inputProps={{ 'aria-label': 'Rows per page' }}
             onChange={(e) => {
               setRowsPerPage(Number(e.target.value));
               setPage(1);

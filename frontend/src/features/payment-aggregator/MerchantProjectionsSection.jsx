@@ -3,19 +3,14 @@ import {
   Grid,
   Box,
   Button,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
   TextField,
-  IconButton,
   alpha,
 } from '@mui/material';
 import {
   AssessmentRounded,
   Add as AddIcon,
-  Close as CloseIcon,
 } from '@mui/icons-material';
+import DialogWithHeader from '&src/components/Dialog/DialogWithHeader';
 import { NumberField } from '&src/components/form/FormFields';
 import AutocompleteDropdown from '&src/components/AutocompleteDropdown';
 import TextFieldLabel from '&src/components/Label';
@@ -182,80 +177,53 @@ export const MerchantProjectionsSection = ({
       </Grid>
 
       {/* ── Add New Payment Mode Dialog ── */}
-      <Dialog
+      <DialogWithHeader
         open={addProjModalOpen}
         onClose={() => setAddProjModalOpen(false)}
         maxWidth="xs"
-        fullWidth
-        PaperProps={{ sx: { borderRadius: '14px', overflow: 'hidden' } }}
+        headerText="Add New Payment Mode"
+        contentSx={{ p: 2.5, pt: 2 }}
+        actionsSx={{ p: 2, pt: 1.5 }}
+        actions={
+          <>
+            <Button onClick={() => setAddProjModalOpen(false)} color="inherit" sx={{ textTransform: 'none' }}>
+              Cancel
+            </Button>
+            <Button
+              variant="contained"
+              color="primary"
+              onClick={handleAddProjection}
+              sx={{ textTransform: 'none', fontWeight: 700, bgcolor: '#176FC1', borderRadius: '6px' }}
+            >
+              Add &amp; Select
+            </Button>
+          </>
+        }
       >
-        <DialogTitle
-          sx={{
-            background: 'linear-gradient(90deg, #176FC1 0%, #135FA6 40%, #9B0A2E 80%, #CE0F3E 100%)',
-            backgroundColor: '#176FC1',
-            color: '#ffffff',
-            fontWeight: 700,
-            fontSize: '1.05rem',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            py: 1.8,
-            px: 2.5,
-            boxShadow: '0 4px 20px rgba(0, 0, 0, 0.25)',
-            borderBottom: '3px solid #CE0F3E',
+        <TextField
+          id="custom-payment-mode-name"
+          name="customProjName"
+          autoFocus
+          fullWidth
+          size="small"
+          label="Payment Mode Name"
+          placeholder="e.g. Wallets & Prepaid, Corporate Net Banking, Bharat QR, International Cards"
+          value={customProjName}
+          onChange={(e) => setCustomProjName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              handleAddProjection();
+            }
           }}
-        >
-          Add New Payment Mode
-          <IconButton
-            size="small"
-            onClick={() => setAddProjModalOpen(false)}
-            sx={{
-              color: '#ffffff',
-              bgcolor: 'rgba(255,255,255,0.15)',
+          sx={{
+            mt: 1,
+            '& .MuiOutlinedInput-root': {
               borderRadius: '8px',
-              '&:hover': { bgcolor: 'rgba(255,255,255,0.3)' },
-            }}
-          >
-            <CloseIcon fontSize="small" />
-          </IconButton>
-        </DialogTitle>
-        <DialogContent sx={{ p: 2.5, pt: 2 }}>
-          <TextField
-            autoFocus
-            fullWidth
-            size="small"
-            label="Payment Mode Name"
-            placeholder="e.g. Wallets & Prepaid, Corporate Net Banking, Bharat QR, International Cards"
-            value={customProjName}
-            onChange={(e) => setCustomProjName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                handleAddProjection();
-              }
-            }}
-            sx={{
-              mt: 1,
-              '& .MuiOutlinedInput-root': {
-                borderRadius: '8px',
-              },
-            }}
-          />
-        </DialogContent>
-        <DialogActions sx={{ p: 2, pt: 1, borderTop: '1px solid #f1f5f9' }}>
-          <Button onClick={() => setAddProjModalOpen(false)} color="inherit" sx={{ textTransform: 'none' }}>
-            Cancel
-          </Button>
-          <Button
-            variant="contained"
-            color="primary"
-            onClick={handleAddProjection}
-            sx={{ textTransform: 'none', fontWeight: 700, bgcolor: '#176FC1', borderRadius: '6px' }}
-          >
-            Add & Select
-          </Button>
-        </DialogActions>
-      </Dialog>
+            },
+          }}
+        />
+      </DialogWithHeader>
     </>
   );
 };

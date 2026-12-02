@@ -14,10 +14,6 @@ import {
   Stack,
   TextField,
   InputAdornment,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
 } from '@mui/material';
 import {
   DescriptionRounded,
@@ -38,7 +34,7 @@ import DialogWithHeader from '&src/components/Dialog/DialogWithHeader';
 import SectionHeader from '&src/components/Headers/SectionHeader';
 import useStatusWiseAlert from '&src/components/feedback/ToastNotifications/useStatusWiseAlert';
 import { isUserAdmin } from "&src/utils/auth";
-import axios from 'axios';
+import { baseApi } from '&src/services/axiosConfig';
 
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
 const ALLOWED_EXTENSIONS = ['.doc', '.docx'];
@@ -99,12 +95,7 @@ export default function AnnexuresPage() {
   const fetchAnnexures = async () => {
     setLoading(true);
     try {
-      const token = sessionStorage.getItem('accessToken');
-      const response = await axios.get('/api/annexures', {
-        headers: {
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-      });
+      const response = await baseApi.get('/annexures');
       if (Array.isArray(response.data)) {
         setAnnexures(response.data);
       }
@@ -206,8 +197,6 @@ export default function AnnexuresPage() {
     }
 
     setSubmitting(true);
-    const token = sessionStorage.getItem('accessToken');
-    const authHeaders = token ? { Authorization: `Bearer ${token}` } : {};
 
     try {
       const data = new FormData();
@@ -218,19 +207,17 @@ export default function AnnexuresPage() {
       }
 
       if (modalMode === 'add') {
-        const response = await axios.post('/api/annexures', data, {
+        const response = await baseApi.post('/annexures', data, {
           headers: {
             'Content-Type': 'multipart/form-data',
-            ...authHeaders,
           },
         });
         successNotification(response.data?.message || 'Annexure added successfully!');
       } else {
         const itemId = selectedItem.id || selectedItem.filename;
-        const response = await axios.put(`/api/annexures/${encodeURIComponent(itemId)}`, data, {
+        const response = await baseApi.put(`/annexures/${encodeURIComponent(itemId)}`, data, {
           headers: {
             'Content-Type': 'multipart/form-data',
-            ...authHeaders,
           },
         });
         successNotification(response.data?.message || 'Annexure updated successfully!');
@@ -257,13 +244,8 @@ export default function AnnexuresPage() {
     if (!itemToDelete) return;
     setDeleting(true);
     try {
-      const token = sessionStorage.getItem('accessToken');
       const itemId = itemToDelete.id || itemToDelete.filename;
-      const response = await axios.delete(`/api/annexures/${encodeURIComponent(itemId)}`, {
-        headers: {
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-      });
+      const response = await baseApi.delete(`/annexures/${encodeURIComponent(itemId)}`);
       successNotification(response.data?.message || 'Annexure deleted successfully.');
       setDeleteDialogOpen(false);
       setItemToDelete(null);
@@ -280,12 +262,8 @@ export default function AnnexuresPage() {
   const handleDownload = async (item) => {
     setDownloadingFile(item.filename);
     try {
-      const token = sessionStorage.getItem('accessToken');
-      const response = await axios.get(`/api/annexures/download/${encodeURIComponent(item.filename)}`, {
+      const response = await baseApi.get(`/annexures/download/${encodeURIComponent(item.filename)}`, {
         responseType: 'blob',
-        headers: {
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
       });
       const ext = item.filename.endsWith('.doc') ? '.doc' : '.docx';
       const blob = new Blob([response.data], {
@@ -312,12 +290,8 @@ export default function AnnexuresPage() {
   const handleExportAll = async () => {
     setExportingAll(true);
     try {
-      const token = sessionStorage.getItem('accessToken');
-      const response = await axios.get('/api/annexures/download-all', {
+      const response = await baseApi.get('/annexures/download-all', {
         responseType: 'blob',
-        headers: {
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
       });
       const blob = new Blob([response.data], { type: 'application/zip' });
       const url = window.URL.createObjectURL(blob);
@@ -814,51 +788,47 @@ export default function AnnexuresPage() {
       {/* ═════════════════════════════════════════════════════════════════════ */}
       {/* ── DELETE CONFIRMATION MODAL ── */}
       {/* ═════════════════════════════════════════════════════════════════════ */}
-      <Dialog
+      <DialogWithHeader
         open={deleteDialogOpen}
         onClose={() => !deleting && setDeleteDialogOpen(false)}
         maxWidth="xs"
-        fullWidth
-        PaperProps={{ sx: { borderRadius: '12px' } }}
+        headerText="Delete Annexure?"
+        icon={<WarningAmberRounded sx={{ color: '#fecaca', fontSize: 26, flexShrink: 0 }} />}
+        closeDisabled={deleting}
+        actionsSx={{ p: 2, pt: 1.5, bgcolor: '#ffffff', borderTop: 'none' }}
+        actions={
+          <>
+            <Button
+              variant="outlined"
+              color="inherit"
+              disabled={deleting}
+              onClick={() => setDeleteDialogOpen(false)}
+              size="small"
+              sx={{ textTransform: 'none', borderRadius: '6px' }}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="contained"
+              color="error"
+              disabled={deleting}
+              startIcon={deleting ? <CircularProgress size={14} color="inherit" /> : <DeleteOutlineRounded />}
+              onClick={handleConfirmDelete}
+              size="small"
+              sx={{ textTransform: 'none', borderRadius: '6px', fontWeight: 700 }}
+            >
+              {deleting ? 'Deleting...' : 'Delete'}
+            </Button>
+          </>
+        }
       >
-        <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1.5, pb: 1 }}>
-          <WarningAmberRounded sx={{ color: '#dc2626', fontSize: 28 }} />
-          <Typography variant="h6" fontWeight={700} color="#0f172a">
-            Delete Annexure?
-          </Typography>
-        </DialogTitle>
-        <DialogContent>
-          <Typography variant="body2" color="text.secondary">
-            Are you sure you want to delete <strong>"{itemToDelete?.title}"</strong>?
-          </Typography>
-          <Typography variant="caption" color="error" sx={{ display: 'block', mt: 1 }}>
-            This will permanently remove the document from the server repository.
-          </Typography>
-        </DialogContent>
-        <DialogActions sx={{ p: 2, pt: 0 }}>
-          <Button
-            variant="outlined"
-            color="inherit"
-            disabled={deleting}
-            onClick={() => setDeleteDialogOpen(false)}
-            size="small"
-            sx={{ textTransform: 'none', borderRadius: '6px' }}
-          >
-            Cancel
-          </Button>
-          <Button
-            variant="contained"
-            color="error"
-            disabled={deleting}
-            startIcon={deleting ? <CircularProgress size={14} color="inherit" /> : <DeleteOutlineRounded />}
-            onClick={handleConfirmDelete}
-            size="small"
-            sx={{ textTransform: 'none', borderRadius: '6px', fontWeight: 700 }}
-          >
-            {deleting ? 'Deleting...' : 'Delete'}
-          </Button>
-        </DialogActions>
-      </Dialog>
+        <Typography variant="body2" color="text.secondary" mt={1}>
+          Are you sure you want to delete <strong>"{itemToDelete?.title}"</strong>?
+        </Typography>
+        <Typography variant="caption" color="error" sx={{ display: 'block', mt: 1 }}>
+          This will permanently remove the document from the server repository.
+        </Typography>
+      </DialogWithHeader>
     </Box>
   );
 }

@@ -1,12 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
   Button,
   Typography,
-  IconButton,
   Box,
   Paper,
   Stack,
@@ -17,7 +12,6 @@ import {
   FormControlLabel,
   TextField,
   Checkbox,
-  Chip,
   Table,
   TableBody,
   TableCell,
@@ -27,7 +21,6 @@ import {
   CircularProgress
 } from '@mui/material';
 import {
-  Close,
   CloudUpload,
   PictureAsPdfRounded,
   InsertDriveFile,
@@ -37,6 +30,7 @@ import {
   Business,
   AssignmentTurnedIn
 } from '@mui/icons-material';
+import DialogWithHeader from '&src/components/Dialog/DialogWithHeader';
 import aggregatorProjections from '&src/services/aggregatorProjections';
 import aggregatorByApplication from '&src/services/aggregatorByApplication';
 import { PROJECTION_CAL_DETAILS } from '&src/constants/PaymentAggregratorConstant';
@@ -238,76 +232,90 @@ export default function CustomerAcceptanceModal({
   };
 
   return (
-    <Dialog
+    <DialogWithHeader
       open={open}
       onClose={() => !isSubmitting && onClose()}
       maxWidth="md"
-      fullWidth
-      PaperProps={{
-        sx: {
-          borderRadius: '14px',
-          overflow: 'hidden',
-          boxShadow: '0 24px 48px rgba(0, 0, 0, 0.25)'
-        }
-      }}
-    >
-      {/* ── Dialog Header ── */}
-      <DialogTitle
-        sx={{
-          background: 'linear-gradient(90deg, #176FC1 0%, #135FA6 40%, #9B0A2E 80%, #CE0F3E 100%)',
-          backgroundColor: '#176FC1',
-          color: '#ffffff',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          py: 1.8,
-          px: 3,
-          boxShadow: '0 4px 16px rgba(0, 0, 0, 0.2)',
-          borderBottom: '3px solid #CE0F3E',
-        }}
-      >
-        <Box display="flex" alignItems="center" gap={1.2}>
-          <AssignmentTurnedIn sx={{ color: '#ffffff', fontSize: 24 }} />
-          <Typography
-            variant="h6"
-            fontWeight={800}
-            sx={{ color: '#ffffff !important', fontSize: '16.5px', letterSpacing: '0.2px' }}
-          >
-            Customer Acceptance & Quotation Document
-          </Typography>
-        </Box>
-        <Box display="flex" alignItems="center" gap={1.5}>
-          {applicationId && (
-            <Chip
-              label={`App ID: #${applicationId}`}
-              size="small"
-              sx={{
-                bgcolor: 'rgba(255, 255, 255, 0.2)',
-                color: '#ffffff',
-                fontWeight: 700,
-                fontSize: '0.75rem',
-                border: '1px solid rgba(255, 255, 255, 0.35)',
-              }}
-            />
-          )}
-          <IconButton
-            size="small"
-            onClick={onClose}
-            disabled={isSubmitting}
+      headerText="Customer Acceptance & Quotation Document"
+      icon={AssignmentTurnedIn}
+      appId={applicationId ? `#${applicationId}` : undefined}
+      closeDisabled={isSubmitting}
+      contentSx={{ p: 3, bgcolor: '#f8fafc' }}
+      actionsSx={{ py: 1.8, px: 3, bgcolor: '#ffffff', justifyContent: 'space-between' }}
+      actions={
+        <>
+          <Button
+            variant="outlined"
+            startIcon={<PictureAsPdfRounded />}
+            onClick={handleDownloadPDF}
             sx={{
-              color: '#ffffff',
-              bgcolor: 'rgba(255, 255, 255, 0.15)',
+              textTransform: 'none',
+              fontWeight: 700,
+              fontSize: '12.5px',
               borderRadius: '8px',
-              '&:hover': { bgcolor: 'rgba(255, 255, 255, 0.3)' }
+              px: 2,
+              py: '6px',
+              borderColor: '#cbd5e1',
+              color: '#0E4F8D',
+              '&:hover': { bgcolor: '#f1f5f9' }
             }}
           >
-            <Close fontSize="small" />
-          </IconButton>
-        </Box>
-      </DialogTitle>
+            Download PDF
+          </Button>
 
-      {/* ── Dialog Body ── */}
-      <DialogContent sx={{ p: 3, bgcolor: '#f8fafc' }}>
+          <Stack direction="row" spacing={1.5}>
+            <Button
+              variant="outlined"
+              onClick={onClose}
+              disabled={isSubmitting}
+              sx={{
+                textTransform: 'none',
+                fontWeight: 700,
+                fontSize: '12.5px',
+                borderRadius: '8px',
+                px: 2.5,
+                py: '6px',
+                color: '#64748b',
+                borderColor: '#cbd5e1',
+                '&:hover': { bgcolor: '#f1f5f9' }
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="contained"
+              onClick={handleSubmit}
+              disabled={isSubmitting || !isAccepted}
+              sx={{
+                textTransform: 'none',
+                fontWeight: 700,
+                fontSize: '12.5px',
+                borderRadius: '8px',
+                px: 3,
+                py: '6px',
+                bgcolor: '#0E4F8D !important',
+                color: '#ffffff !important',
+                boxShadow: '0 2px 8px rgba(14,79,141,0.25)',
+                '&:hover': { bgcolor: '#0b3d6d !important' },
+                '&.Mui-disabled': { bgcolor: '#cbd5e1 !important', color: '#94a3b8 !important' }
+              }}
+            >
+              {isSubmitting ? (
+                <Stack direction="row" spacing={1} alignItems="center">
+                  <CircularProgress size={16} color="inherit" />
+                  <span>Submitting...</span>
+                </Stack>
+              ) : (
+                <Stack direction="row" spacing={0.8} alignItems="center">
+                  <CheckCircleOutline sx={{ fontSize: 17 }} />
+                  <span>Submit Customer Acceptance</span>
+                </Stack>
+              )}
+            </Button>
+          </Stack>
+        </>
+      }
+    >
         {/* Printable Quotation Document Card */}
         <Paper
           ref={pdfContainerRef}
@@ -631,90 +639,6 @@ export default function CustomerAcceptanceModal({
             }
           />
         </Box>
-      </DialogContent>
-
-      {/* ── Dialog Footer Actions ── */}
-      <DialogActions
-        sx={{
-          py: 1.8,
-          px: 3,
-          bgcolor: '#ffffff',
-          borderTop: '1px solid #e2e8f0',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center'
-        }}
-      >
-        <Button
-          variant="outlined"
-          startIcon={<PictureAsPdfRounded />}
-          onClick={handleDownloadPDF}
-          sx={{
-            textTransform: 'none',
-            fontWeight: 700,
-            fontSize: '12.5px',
-            borderRadius: '8px',
-            px: 2,
-            py: '6px',
-            borderColor: '#cbd5e1',
-            color: '#0E4F8D',
-            '&:hover': { bgcolor: '#f1f5f9' }
-          }}
-        >
-          Download PDF
-        </Button>
-
-        <Stack direction="row" spacing={1.5}>
-          <Button
-            variant="outlined"
-            onClick={onClose}
-            disabled={isSubmitting}
-            sx={{
-              textTransform: 'none',
-              fontWeight: 700,
-              fontSize: '12.5px',
-              borderRadius: '8px',
-              px: 2.5,
-              py: '6px',
-              color: '#64748b',
-              borderColor: '#cbd5e1',
-              '&:hover': { bgcolor: '#f1f5f9' }
-            }}
-          >
-            Cancel
-          </Button>
-          <Button
-            variant="contained"
-            onClick={handleSubmit}
-            disabled={isSubmitting || !isAccepted}
-            sx={{
-              textTransform: 'none',
-              fontWeight: 700,
-              fontSize: '12.5px',
-              borderRadius: '8px',
-              px: 3,
-              py: '6px',
-              bgcolor: '#0E4F8D !important',
-              color: '#ffffff !important',
-              boxShadow: '0 2px 8px rgba(14,79,141,0.25)',
-              '&:hover': { bgcolor: '#0b3d6d !important' },
-              '&.Mui-disabled': { bgcolor: '#cbd5e1 !important', color: '#94a3b8 !important' }
-            }}
-          >
-            {isSubmitting ? (
-              <Stack direction="row" spacing={1} alignItems="center">
-                <CircularProgress size={16} color="inherit" />
-                <span>Submitting...</span>
-              </Stack>
-            ) : (
-              <Stack direction="row" spacing={0.8} alignItems="center">
-                <CheckCircleOutline sx={{ fontSize: 17 }} />
-                <span>Submit Customer Acceptance</span>
-              </Stack>
-            )}
-          </Button>
-        </Stack>
-      </DialogActions>
-    </Dialog>
+    </DialogWithHeader>
   );
 }

@@ -2,10 +2,6 @@ import React, { useEffect, useState } from "react";
 import {
   Box,
   Button,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
   FormControl,
   IconButton,
   InputLabel,
@@ -25,7 +21,7 @@ import {
   TableContainer,
   Paper
 } from "@mui/material";
-import { Add, DeleteOutline, Close, RequestQuote } from "@mui/icons-material";
+import { Add, DeleteOutline, RequestQuote } from "@mui/icons-material";
 
 import { PROJECTION_CAL_DETAILS } from "&src/constants/PaymentAggregratorConstant";
 import aggregatorByApplication from "&src/services/aggregatorByApplication";
@@ -542,115 +538,88 @@ const GetRates = ({
       </DialogWithHeader>
 
       {/* ── Add More Channel Dialog ── */}
-      <Dialog
+      <DialogWithHeader
         open={addChannelOpen}
         onClose={() => setAddChannelOpen(false)}
         maxWidth="xs"
-        fullWidth
+        headerText="Add Additional Channel / Mode"
+        icon={Add}
         sx={{ zIndex: 1700 }}
-        PaperProps={{ sx: { borderRadius: "14px", overflow: "hidden" } }}
+        contentSx={{ p: 2.5 }}
+        actionsSx={{ p: 2, pt: 1.5 }}
+        actions={
+          <>
+            <Button onClick={() => setAddChannelOpen(false)} color="inherit">
+              Cancel
+            </Button>
+            <Button
+              variant="contained"
+              color="primary"
+              onClick={handleConfirmAddChannel}
+              sx={{ fontWeight: 700 }}
+            >
+              Add Mode
+            </Button>
+          </>
+        }
       >
-        <DialogTitle
-          sx={{
-            background: "linear-gradient(90deg, #176FC1 0%, #135FA6 40%, #9B0A2E 80%, #CE0F3E 100%)",
-            backgroundColor: "#176FC1",
-            color: "#ffffff",
-            fontWeight: 700,
-            fontSize: "1.05rem",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            py: 1.8,
-            px: 2.5,
-            boxShadow: "0 4px 20px rgba(0, 0, 0, 0.25)",
-            borderBottom: "3px solid #CE0F3E",
-          }}
-        >
-          <Box display="flex" alignItems="center" gap={1.2}>
-            <Add sx={{ color: "#ffffff", fontSize: 24 }} />
-            <Typography variant="h6" sx={{ fontWeight: 700, fontSize: "1.05rem", color: "#ffffff" }}>
-              Add Additional Channel / Mode
-            </Typography>
-          </Box>
-          <IconButton
-            size="small"
-            onClick={() => setAddChannelOpen(false)}
-            sx={{
-              color: "#ffffff",
-              bgcolor: "rgba(255,255,255,0.15)",
-              borderRadius: "8px",
-              "&:hover": { bgcolor: "rgba(255,255,255,0.3)" },
-            }}
-          >
-            <Close fontSize="small" />
-          </IconButton>
-        </DialogTitle>
+        <Stack spacing={2} sx={{ mt: 1 }}>
+          <FormControl fullWidth size="small">
+            <InputLabel id="rates-channel-select-label">Select Mode / Channel</InputLabel>
+            <Select
+              labelId="rates-channel-select-label"
+              id="rates-channel-select"
+              name="selectedChannel"
+              value={selectedChannel}
+              label="Select Mode / Channel"
+              onChange={(e) => setSelectedChannel(e.target.value)}
+              MenuProps={{
+                sx: { zIndex: 2000 },
+                PaperProps: { sx: { zIndex: 2000 } }
+              }}
+            >
+              {PRESET_CHANNELS.map((ch) => (
+                <MenuItem key={ch} value={ch}>
+                  {ch}
+                </MenuItem>
+              ))}
+            </Select>
+          </FormControl>
 
-        <DialogContent sx={{ p: 2.5 }}>
-          <Stack spacing={2} sx={{ mt: 1 }}>
-            <FormControl fullWidth size="small">
-              <InputLabel>Select Mode / Channel</InputLabel>
-              <Select
-                value={selectedChannel}
-                label="Select Mode / Channel"
-                onChange={(e) => setSelectedChannel(e.target.value)}
-                MenuProps={{
-                  sx: { zIndex: 2000 },
-                  PaperProps: { sx: { zIndex: 2000 } }
-                }}
-              >
-                {PRESET_CHANNELS.map((ch) => (
-                  <MenuItem key={ch} value={ch}>
-                    {ch}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
+          {selectedChannel === "Custom Channel" && (
+            <TextField
+              id="rates-custom-channel"
+              name="customChannelName"
+              label="Custom Channel Name"
+              placeholder="e.g. Bharat QR / Static QR"
+              fullWidth
+              size="small"
+              required
+              value={customChannelName}
+              onChange={(e) => setCustomChannelName(e.target.value)}
+            />
+          )}
 
-            {selectedChannel === "Custom Channel" && (
-              <TextField
-                label="Custom Channel Name"
-                placeholder="e.g. Bharat QR / Static QR"
-                fullWidth
-                size="small"
-                required
-                value={customChannelName}
-                onChange={(e) => setCustomChannelName(e.target.value)}
-              />
-            )}
-
-            <FormControl fullWidth size="small">
-              <InputLabel>Rate Unit</InputLabel>
-              <Select
-                value={newChannelUnit}
-                label="Rate Unit"
-                onChange={(e) => setNewChannelUnit(e.target.value)}
-                MenuProps={{
-                  sx: { zIndex: 2000 },
-                  PaperProps: { sx: { zIndex: 2000 } }
-                }}
-              >
-                <MenuItem value={PERCENTAGE}>Percentage (%)</MenuItem>
-                <MenuItem value={RS}>Rupees (₹)</MenuItem>
-              </Select>
-            </FormControl>
-          </Stack>
-        </DialogContent>
-
-        <DialogActions sx={{ p: 2, pt: 1, borderTop: "1px solid #f1f5f9" }}>
-          <Button onClick={() => setAddChannelOpen(false)} color="inherit">
-            Cancel
-          </Button>
-          <Button
-            variant="contained"
-            color="primary"
-            onClick={handleConfirmAddChannel}
-            sx={{ fontWeight: 700 }}
-          >
-            Add Mode
-          </Button>
-        </DialogActions>
-      </Dialog>
+          <FormControl fullWidth size="small">
+            <InputLabel id="rates-unit-select-label">Rate Unit</InputLabel>
+            <Select
+              labelId="rates-unit-select-label"
+              id="rates-unit-select"
+              name="newChannelUnit"
+              value={newChannelUnit}
+              label="Rate Unit"
+              onChange={(e) => setNewChannelUnit(e.target.value)}
+              MenuProps={{
+                sx: { zIndex: 2000 },
+                PaperProps: { sx: { zIndex: 2000 } }
+              }}
+            >
+              <MenuItem value={PERCENTAGE}>Percentage (%)</MenuItem>
+              <MenuItem value={RS}>Rupees (₹)</MenuItem>
+            </Select>
+          </FormControl>
+        </Stack>
+      </DialogWithHeader>
     </Box>
   );
 };

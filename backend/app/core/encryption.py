@@ -23,17 +23,24 @@ CIPHER_PREFIX = "enc:aes256gcm:"
 
 def _derive_32byte_key(secret: Optional[str] = None) -> bytes:
     """
-    Derives a 256-bit (32-byte) binary cryptographic key from the configured
-    secret string using SHA-256 key stretching.
+    Derives a 256-bit (32-byte) symmetric key from the configured secret string
+    using SHA-256 key stretching so frontend WebCrypto and backend AESGCM keys match identically.
     """
-    raw_secret = secret or getattr(config, "ENCRYPTION_KEY", "CBI_PAPG_SECURE_AES256_KEY_2026_PROD#!")
+    raw_secret = secret or getattr(config, "ENCRYPTION_KEY", "")
+    if not raw_secret:
+        raise ValueError("ENCRYPTION_KEY is not configured in environment.")
     return hashlib.sha256(raw_secret.encode("utf-8")).digest()
 
 
-def encrypt_data(plaintext: str, key_secret: Optional[str] = None) -> str:
+def encrypt_data(plaintext: str, key_secret: Optional[str] = None, include_prefix: bool = True) -> str:
     """
     Encrypts a plaintext string using AES-256-GCM authenticated encryption.
-    Returns a prefixed Base64 string containing: IV (12 bytes) + Ciphertext + Auth Tag (16 bytes).
+    Layout before Base64 encoding: [12-byte random IV | ciphertext | 16-byte GCM authentication tag].
+
+    Args:
+        plaintext: Raw text or serialized JSON payload to protect.
+        key_secret: Optional secret key override (defaults to config.ENCRYPTION_KEY).
+        include_prefix: True for database field values; False for opaque HTTP wire envelopes.
     """
     if plaintext is None:
         return None
@@ -42,31 +49,31 @@ def encrypt_data(plaintext: str, key_secret: Optional[str] = None) -> str:
 
     key = _derive_32byte_key(key_secret)
     aesgcm = AESGCM(key)
-    
-    # 12-byte cryptographically secure random Nonce / IV (NIST SP 800-38D standard)
+
+    # Generate a fresh 96-bit cryptographically random nonce/IV per encryption operation
     iv = os.urandom(12)
-    
-    # Encrypt and generate 128-bit authentication tag
+
+    # Encrypt and compute 128-bit GCM integrity tag (appended to ciphertext by cryptography)
     ciphertext_bytes = aesgcm.encrypt(iv, plaintext.encode("utf-8"), None)
-    
-    # Bundle IV + Ciphertext (which includes the 16-byte GCM tag at the end)
+
+    # Combine IV + ciphertext+tag and Base64-encode for transport
     payload = iv + ciphertext_bytes
     encoded = base64.b64encode(payload).decode("utf-8")
-    
-    return f"{CIPHER_PREFIX}{encoded}"
+
+    return f"{CIPHER_PREFIX}{encoded}" if include_prefix else encoded
 
 
 def decrypt_data(ciphertext_str: str, key_secret: Optional[str] = None) -> str:
     """
-    Decrypts an AES-256-GCM ciphertext string.
-    Verifies authenticity and integrity tag before returning decrypted plaintext.
+    Decrypts an AES-256-GCM Base64 ciphertext string (with or without CIPHER_PREFIX)
+    and verifies the authentication tag to reject any tampering.
     """
     if ciphertext_str is None:
         return None
     if not isinstance(ciphertext_str, str):
         return str(ciphertext_str)
 
-    # Strip prefix if present
+    # Strip optional prefix so both opaque wire payloads and prefixed DB fields decrypt cleanly
     raw_b64 = ciphertext_str
     if raw_b64.startswith(CIPHER_PREFIX):
         raw_b64 = raw_b64[len(CIPHER_PREFIX):]
@@ -75,15 +82,15 @@ def decrypt_data(ciphertext_str: str, key_secret: Optional[str] = None) -> str:
 
     try:
         payload = base64.b64decode(raw_b64)
-        if len(payload) < 28:  # 12 (IV) + 16 (Tag) minimum
+        if len(payload) < 28:  # Minimum packet size: 12-byte IV + 16-byte GCM tag
             raise ValueError("Ciphertext too short to contain valid IV and GCM tag.")
-        
+
         iv = payload[:12]
         ciphertext_and_tag = payload[12:]
-        
+
         key = _derive_32byte_key(key_secret)
         aesgcm = AESGCM(key)
-        
+
         decrypted_bytes = aesgcm.decrypt(iv, ciphertext_and_tag, None)
         return decrypted_bytes.decode("utf-8")
     except Exception as e:
@@ -94,7 +101,7 @@ def decrypt_data(ciphertext_str: str, key_secret: Optional[str] = None) -> str:
 def encrypt_field(value: Optional[Union[str, int, float]]) -> Optional[str]:
     """
     Field-level encryption helper for sensitive database attributes
-    (e.g., PAN, GSTIN, Bank Account Numbers).
+    (e.g., PAN, GSTIN, Bank Account Numbers). Prefixes stored value with CIPHER_PREFIX.
     """
     if value is None or str(value).strip() == "":
         return None
@@ -103,7 +110,7 @@ def encrypt_field(value: Optional[Union[str, int, float]]) -> Optional[str]:
 
 def decrypt_field(value: Optional[str]) -> Optional[str]:
     """
-    Field-level decryption helper. Returns plain string if not encrypted.
+    Field-level decryption helper. Returns plaintext unchanged if value does not carry an encrypted prefix.
     """
     if value is None or str(value).strip() == "":
         return None
@@ -126,7 +133,7 @@ def encrypt_payload(data_dict: Dict[str, Any], key_secret: Optional[str] = None)
 
 def decrypt_payload(encrypted_payload: str, key_secret: Optional[str] = None) -> Dict[str, Any]:
     """
-    Decrypts an AES-256-GCM encrypted payload and deserializes it back to a Python dictionary.
+    Decrypts an AES-256-GCM encrypted payload and deserializes it back into a Python dictionary.
     """
     decrypted_json = decrypt_data(encrypted_payload, key_secret)
     return json.loads(decrypted_json)

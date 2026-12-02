@@ -3,7 +3,6 @@ import HelpdeskServices from '&src/services/helpdesk';
 import applicationServices from '&src/services/applications';
 import useStatusWiseAlert from '&src/components/feedback/ToastNotifications/useStatusWiseAlert';
 import useQueryWebSocket from '&src/hooks/useQueryWebSocket';
-import axios from 'axios';
 
 /**
  * Custom hook encapsulating query fetching, message composition,
@@ -82,15 +81,14 @@ export const useApplicationQuery = ({ open, applicationId, customerDetails, onRe
   // Handle file upload
   const handleFileUpload = async (file) => {
     if (!file) return null;
-    const formData = new FormData();
-    formData.append('file', file);
     try {
       setUploadingFile(true);
-      const res = await axios.post('/api/upload', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
-      const url = res?.data?.url || res?.data?.fileUrl || URL.createObjectURL(file);
-      return { name: file.name, url, size: file.size };
+      const uploaded = await applicationServices.uploadAttachmentFile(file);
+      return {
+        name: uploaded.name,
+        url: uploaded.url || URL.createObjectURL(file),
+        size: uploaded.size,
+      };
     } catch (e) {
       console.warn('Fallback local file url:', e);
       return { name: file.name, url: URL.createObjectURL(file), size: file.size };

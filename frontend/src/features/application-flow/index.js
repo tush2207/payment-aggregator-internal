@@ -11,3 +11,4 @@ export { default as RoleBasedWorkflowStepper } from '&src/features/application-f
 export { default as WorkflowTabs } from '&src/features/application-flow/WorkflowTabs';
 export { default as ProjectDetailsTable } from '&src/features/application-flow/ProjectDetailsTable';
 export { default as ApplicationQueryModal } from '&src/features/application-flow/ApplicationQueryModal';
+export { default as RoleBasedStepper } from '&src/features/application-flow/RoleBasedStepper';

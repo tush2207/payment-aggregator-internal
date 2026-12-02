@@ -216,7 +216,15 @@ export const encodeBase64 = (data) => {
 };
 
 // RBI & Admin Permissions Config
-export { ADMIN_USERS, isUserAdmin } from '&src/utils/auth';
+export {
+  ADMIN_USERS,
+  ROLE_SWITCHER_USERS,
+  READ_ONLY_USERS,
+  isUserAdmin,
+  canUserSwitchRole,
+  isUserReadOnly,
+  resolveUserId,
+} from '&src/utils/auth';
 
 export { maskPAN, maskBankAccount, maskMobile, maskEmail } from '&src/utils/masking';
 

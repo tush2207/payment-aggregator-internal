@@ -31,13 +31,13 @@ import {
   InfoOutlined,
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
+import applicationServices from '&src/services/applications';
 import { cbiBGLogo } from '&src/assets';
 import BrandingHeader from '&src/components/common/PageHeader/BrandingHeader';
 import AdminRoleSwitcherModal from '&src/components/modal/AdminRoleSwitcherModal';
 import { APPLICATION_ROUTES_URLS } from '&src/routes/routesConfig';
 import { clearAllCookie } from '&src/utils/cookies';
-import { isUserAdmin } from '&src/utils';
+import { canUserSwitchRole } from '&src/utils';
 
 const Navbar = ({ onDrawerToggle }) => {
   const theme = useTheme();
@@ -107,7 +107,7 @@ const Navbar = ({ onDrawerToggle }) => {
     '';
   const branchId = userDetails?.branchId || userDetails?.Locationid || '';
 
-  const isSuperUser = isUserAdmin(userDetails);
+  const canSwitchRole = canUserSwitchRole(userDetails);
 
 
   // Menu Anchors & Dialog states
@@ -144,7 +144,7 @@ const Navbar = ({ onDrawerToggle }) => {
     try {
       localStorage.setItem('readNotificationIds', JSON.stringify(newReadIds));
       if (item.rawId || (item.id && String(item.id).startsWith('db_notif_'))) {
-        await axios.put(`/api/application-notifications/${item.id}/read`);
+        await applicationServices.markNotificationRead(item.id);
       }
     } catch (e) {
       console.debug('Failed to update notification read status', e);
@@ -162,9 +162,7 @@ const Navbar = ({ onDrawerToggle }) => {
     setReadNotifIds(newReadIds);
     try {
       localStorage.setItem('readNotificationIds', JSON.stringify(newReadIds));
-      await axios.post('/api/application-notifications/mark-all-read', null, {
-        params: { userRole: role, regionName, branchName },
-      });
+      await applicationServices.markAllNotificationsRead({ userRole: role, regionName, branchName });
     } catch (e) {
       console.debug('Failed to mark all notifications read', e);
     }
@@ -488,26 +486,30 @@ const Navbar = ({ onDrawerToggle }) => {
           </Box>
         </Box>
 
-        <MenuItem
-          onClick={() => {
-            handleCloseUserMenu();
-            setRoleSwitcherOpen(true);
-          }}
-          sx={{
-            py: 1.4,
-            px: 2.2,
-            gap: 1.2,
-            fontSize: '0.86rem',
-            fontWeight: 600,
-            color: 'primary.main',
-            transition: 'all 0.15s ease',
-            '&:hover': { background: 'action.hover' },
-          }}
-        >
-          <AdminPanelSettings sx={{ fontSize: 20, color: 'primary.main' }} />
-          Change Role & Location (Dev / Admin View)
-        </MenuItem>
-        <Divider />
+        {canSwitchRole && (
+          <>
+            <MenuItem
+              onClick={() => {
+                handleCloseUserMenu();
+                setRoleSwitcherOpen(true);
+              }}
+              sx={{
+                py: 1.4,
+                px: 2.2,
+                gap: 1.2,
+                fontSize: '0.86rem',
+                fontWeight: 600,
+                color: 'primary.main',
+                transition: 'all 0.15s ease',
+                '&:hover': { background: 'action.hover' },
+              }}
+            >
+              <AdminPanelSettings sx={{ fontSize: 20, color: 'primary.main' }} />
+              Change Role &amp; Location
+            </MenuItem>
+            <Divider />
+          </>
+        )}
 
         <MenuItem
           onClick={handleLogout}
@@ -597,11 +599,13 @@ const Navbar = ({ onDrawerToggle }) => {
       </Menu>
 
       {/* ── ADMIN ROLE & LOCATION SWITCHER MODAL ── */}
-      <AdminRoleSwitcherModal
-        open={roleSwitcherOpen}
-        onClose={() => setRoleSwitcherOpen(false)}
-        currentUser={{ ...userDetails, role }}
-      />
+      {canSwitchRole && (
+        <AdminRoleSwitcherModal
+          open={roleSwitcherOpen}
+          onClose={() => setRoleSwitcherOpen(false)}
+          currentUser={{ ...userDetails, role }}
+        />
+      )}
     </Box>
   );
 };

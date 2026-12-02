@@ -1,6 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
 import { useFormik } from 'formik';
-import axios from 'axios';
 import { HELP_DESK_FORM_VALUES } from '&src/constants/PaymentAggregratorConstant';
 import applicationServices from '&src/services/applications';
 import HelpdeskServices from '&src/services/helpdesk';
@@ -85,15 +84,15 @@ export const useManageHelpDeskForm = ({ details, isEdit = false, onClose, onRefr
   // Upload attachment
   const handleUploadAttachment = async (file) => {
     if (!file) return;
-    const formData = new FormData();
-    formData.append('file', file);
     try {
       setUploadingFile(true);
-      const res = await axios.post('/api/upload', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
-      const url = res?.data?.url || res?.data?.fileUrl || URL.createObjectURL(file);
-      const newFile = { fileId: Date.now(), fileName: file.name, url, size: file.size };
+      const uploaded = await applicationServices.uploadAttachmentFile(file);
+      const newFile = {
+        fileId: uploaded.fileId || Date.now(),
+        fileName: uploaded.name,
+        url: uploaded.url || URL.createObjectURL(file),
+        size: uploaded.size,
+      };
       setFileList((p) => [...p, newFile]);
       successNotification(`Uploaded ${file.name}`);
     } catch (e) {

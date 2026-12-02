@@ -4,6 +4,9 @@ import {
   Paper,
   TextField,
   MenuItem,
+  FormControl,
+  InputLabel,
+  Select,
   Button,
   ToggleButtonGroup,
   ToggleButton,
@@ -193,6 +196,9 @@ export default function CommonTableFilterSection({
             }}
           >
             <TextField
+              id="table-search-input"
+              name="tableSearch"
+              autoComplete="off"
               fullWidth
               size="small"
               placeholder={searchPlaceholder}
@@ -207,7 +213,7 @@ export default function CommonTableFilterSection({
                 ),
                 endAdornment: search ? (
                   <InputAdornment position="end">
-                    <IconButton size="small" onClick={() => onSearchChange && onSearchChange('')} edge="end">
+                    <IconButton size="small" onClick={() => onSearchChange && onSearchChange('')} edge="end" aria-label="clear search">
                       <ClearRounded sx={{ fontSize: 16 }} />
                     </IconButton>
                   </InputAdornment>
@@ -301,22 +307,24 @@ export default function CommonTableFilterSection({
               minWidth: { xs: '100%', sm: 120, lg: 125 },
             }}
           >
-            <TextField
-              select
-              fullWidth
-              size="small"
-              label="Financial Year"
-              value={financialYear}
-              onChange={(e) => onFinancialYearChange && onFinancialYearChange(e.target.value)}
-              SelectProps={{ MenuProps: menuProps }}
-              sx={commonInputSx}
-            >
-              {financialYears.map((fy) => (
-                <MenuItem key={fy} value={fy}>
-                  {fy === 'all' ? 'All FYs' : fy}
-                </MenuItem>
-              ))}
-            </TextField>
+            <FormControl fullWidth size="small" sx={commonInputSx}>
+              <InputLabel id="filter-financial-year-label">Financial Year</InputLabel>
+              <Select
+                labelId="filter-financial-year-label"
+                id="filter-financial-year"
+                name="financialYear"
+                label="Financial Year"
+                value={financialYear}
+                onChange={(e) => onFinancialYearChange && onFinancialYearChange(e.target.value)}
+                MenuProps={menuProps}
+              >
+                {financialYears.map((fy) => (
+                  <MenuItem key={fy} value={fy}>
+                    {fy === 'all' ? 'All FYs' : fy}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
           </Box>
         )}
 
@@ -328,22 +336,24 @@ export default function CommonTableFilterSection({
               minWidth: { xs: '100%', sm: 120, lg: 125 },
             }}
           >
-            <TextField
-              select
-              fullWidth
-              size="small"
-              label="Month"
-              value={month}
-              onChange={(e) => onMonthChange && onMonthChange(e.target.value)}
-              SelectProps={{ MenuProps: menuProps }}
-              sx={commonInputSx}
-            >
-              {months.map((m) => (
-                <MenuItem key={m.value} value={m.value}>
-                  {m.label}
-                </MenuItem>
-              ))}
-            </TextField>
+            <FormControl fullWidth size="small" sx={commonInputSx}>
+              <InputLabel id="filter-month-label">Month</InputLabel>
+              <Select
+                labelId="filter-month-label"
+                id="filter-month"
+                name="month"
+                label="Month"
+                value={month}
+                onChange={(e) => onMonthChange && onMonthChange(e.target.value)}
+                MenuProps={menuProps}
+              >
+                {months.map((m) => (
+                  <MenuItem key={m.value} value={m.value}>
+                    {m.label}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
           </Box>
         )}
 
@@ -356,6 +366,8 @@ export default function CommonTableFilterSection({
             }}
           >
             <TextField
+              id="filter-start-date"
+              name="startDate"
               type="date"
               fullWidth
               size="small"
@@ -378,6 +390,8 @@ export default function CommonTableFilterSection({
             }}
           >
             <TextField
+              id="filter-end-date"
+              name="endDate"
               type="date"
               fullWidth
               size="small"

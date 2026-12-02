@@ -23,7 +23,7 @@ import {
 } from '@mui/icons-material';
 import { formatDateOnly, formatTimeOnly } from '&src/utils';
 import StatusChipOrSelect from '&src/components/table/common/StatusChipOrSelect';
-import RoleBasedStepper from '&src/components/RoleBasedStepper';
+import RoleBasedStepper from '&src/features/application-flow/RoleBasedStepper';
 import { PAYMENT_AGGREGATOR_WORKFLOW, deriveApplicationStatus } from '&src/constants/PaymentAggregratorConstant';
 
 const isWaiverApplication = (app) => {

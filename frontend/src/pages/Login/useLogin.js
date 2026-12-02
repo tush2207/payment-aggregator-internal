@@ -3,13 +3,17 @@ import { APPLICATION_ROUTES_URLS } from "&src/routes/routesConfig";
 import AuthServices from "&src/services/authServices";
 import { setStoredItem } from "&src/utils/storage";
 import { setCookies, clearAllCookie } from "&src/utils/cookies";
-import { loginSchema } from "&src/utils/validationSchemas";
+import { getLoginSchema } from "&src/utils/validationSchemas";
 import { setUserRole } from "&src/store/applicationFlowSlice";
 import { useFormik } from "formik";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useDispatch } from "react-redux";
 import { useNavigate } from "react-router-dom";
 
+/**
+ * Evaluates whether the application runs in UAT or local DEV mode based strictly on environment config.
+ * PROD mode forces full Active Directory / DB credential login while UAT allows JSON quick-role login.
+ */
 export const IS_DEV_OR_UAT = (() => {
   const mode = String(import.meta.env.VITE_MODE || '').trim().toUpperCase();
   if (mode === 'PROD' || mode === 'PRODUCTION') return false;
@@ -26,66 +30,103 @@ export const IS_DEV_OR_UAT = (() => {
   return Boolean(import.meta.env.DEV);
 })();
 
-export const DEV_ROLES = [
-  { role: "CO", label: "CO", pfId: "145538", color: "#c0392b", title: "Central Office Administrator" },
-  { role: "ZO", label: "ZO", pfId: "145539", color: "#2e7d32", title: "West Zonal Head" },
-  { role: "RO", label: "RO", pfId: "145540", color: "#1565c0", title: "Mumbai South Regional Head" },
-  { role: "BO", label: "BO", pfId: "145541", color: "#7b1fa2", title: "Mumbai Main Branch Officer" },
-];
-
+/**
+ * Encapsulates authentication state, UAT role loading, Formik validation,
+ * and session persistence across cookies, localStorage, sessionStorage, and Redux.
+ */
 export const useLogin = () => {
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const { errorNotification, successNotification } = useStatusWiseAlert();
   const [isLoading, setLoading] = useState(false);
-  const [devRole, setDevRole] = useState("CO");
+  const [uatRoles, setUatRoles] = useState([]);
+  const [devRole, setDevRole] = useState("");
+
+  // Fetch non-sensitive UAT role presets from backend uat_users.json when UAT/DEV mode is active
+  useEffect(() => {
+    if (!IS_DEV_OR_UAT) return;
+    let active = true;
+    AuthServices.getUatRoles()
+      .then((res) => {
+        if (!active) return;
+        const payload = res?.data || res;
+        const roles = payload?.enabled && Array.isArray(payload?.roles) ? payload.roles : [];
+        setUatRoles(roles);
+        if (roles.length > 0) {
+          setDevRole((prev) => prev || roles[0].role);
+        }
+      })
+      .catch(() => {
+        if (active) setUatRoles([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const formik = useFormik({
     initialValues: {
-      username: IS_DEV_OR_UAT ? "145538" : "",
-      password: IS_DEV_OR_UAT ? "Password123" : "",
+      username: "",
+      password: "",
     },
-    validationSchema: loginSchema,
+    validationSchema: getLoginSchema(IS_DEV_OR_UAT),
     onSubmit: (values) => login(values),
   });
 
+  /**
+   * Selects a UAT quick-role button and populates the PF ID input field.
+   * @param {string} role - Bank office role code (CO/ZO/RO/BO).
+   * @param {string} pfId - PF ID mapped in backend uat_users.json.
+   */
   const handleRoleSelect = (role, pfId) => {
     setDevRole(role);
-    formik.setFieldValue("username", pfId);
-    if (!formik.values.password) {
-      formik.setFieldValue("password", "Password123");
-    }
+    formik.setFieldValue("username", pfId || "");
   };
 
-  const quickDevLogin = (targetRole = "CO") => {
-    const roleDef = DEV_ROLES.find((r) => r.role === targetRole) || DEV_ROLES[0];
+  /**
+   * Triggers immediate login for a selected UAT role pill.
+   * @param {string} targetRole - Target role code to sign in with.
+   */
+  const quickDevLogin = (targetRole) => {
+    const roleDef = uatRoles.find((r) => r.role === targetRole) || uatRoles[0];
+    if (!roleDef) return;
     handleRoleSelect(roleDef.role, roleDef.pfId);
-    login({ username: roleDef.pfId, password: "Password123" }, roleDef.role);
+    login({ username: roleDef.pfId, password: "" }, roleDef.role);
   };
 
+  /**
+   * Authenticates the user against either the UAT role endpoint or the PROD LDAP/DB endpoint
+   * (with all payloads automatically encrypted via axiosConfig), then initializes session state.
+   */
   const login = async (values = {}, roleOverride = null) => {
     setLoading(true);
     try {
-      const activeRole = roleOverride || devRole || "CO";
       let cleanUsername = String(values?.username || "").trim();
       let cleanPassword = String(values?.password || "");
 
-      if (IS_DEV_OR_UAT && !cleanUsername) {
-        const defaultDef = DEV_ROLES.find((r) => r.role === activeRole) || DEV_ROLES[0];
-        cleanUsername = defaultDef.pfId;
+      const matchedQuickRole = uatRoles.find((r) => String(r.pfId).trim() === cleanUsername);
+      const activeRole = roleOverride || (matchedQuickRole ? matchedQuickRole.role : "");
+
+      if (IS_DEV_OR_UAT && !cleanUsername && uatRoles.length > 0) {
+        const matched = uatRoles.find((r) => r.role === (devRole || "")) || uatRoles[0];
+        cleanUsername = String(matched?.pfId || "").trim();
       }
 
-      if (!IS_DEV_OR_UAT && (!cleanUsername || !cleanPassword)) {
+      if (!cleanUsername) {
+        throw new Error("Please enter your Bank PF ID.");
+      }
+
+      if (!IS_DEV_OR_UAT && !cleanPassword) {
         throw new Error("Please enter your Bank PF ID and password.");
       }
 
       let res;
       if (IS_DEV_OR_UAT) {
-        // In DEV and UAT modes: Use DEV login API (/auth/dev-token or /api/dev-login)
+        // In DEV and UAT modes: Use UAT/DEV login API backed by uat_users.json
         res = await AuthServices.devLogin({
           pfId: cleanUsername,
           username: cleanUsername,
-          role: activeRole,
+          ...(activeRole ? { role: activeRole } : {}),
         });
       } else {
         // In PROD mode: Standard authentic login API (/api/auth/login)
@@ -143,6 +184,7 @@ export const useLogin = () => {
 
       sessionStorage.setItem("accessToken", token);
       sessionStorage.setItem("userDetails", JSON.stringify(userDetails));
+      sessionStorage.setItem("originalUserDetails", JSON.stringify(userDetails));
       sessionStorage.setItem("role", role);
       sessionStorage.setItem("userId", userDetails?.pfId || userDetails?.employeeId || cleanUsername);
 
@@ -195,6 +237,7 @@ export const useLogin = () => {
     isLoading,
     formik,
     devRole,
+    uatRoles,
     setDevRole,
     handleRoleSelect,
     quickDevLogin,

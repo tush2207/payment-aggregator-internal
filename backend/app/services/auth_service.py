@@ -65,28 +65,30 @@ def ldap_authenticate(username: str, password: str) -> bool:
 def _build_employee_details(employee: Union[EmployeeInDB, VEmployeeAllDetailsInDB], role: str) -> dict:
     emp_id_str = str(getattr(employee, "EmployeeId", "") or getattr(employee, "id", "")).strip()
     is_admin = emp_id_str in config.ADMIN_USERS or role in ("ADMIN", "CO")
+    can_switch_role = emp_id_str in getattr(config, "ROLE_SWITCHER_USERS", [])
 
     return {
-        "employeeName": employee.Name or "Bank Officer",
-        "pfId":         emp_id_str,
-        "employeeId":   emp_id_str,
-        "role":         role,
-        "branchId":     employee.Locationid or 1000,
-        "branchName":   employee.Branch_Name or "Branch",
-        "locationType": employee.LocationType or role,
-        "regionId":     employee.RegionId or 0,
-        "regionName":   employee.Region_Name or "",
-        "zoneId":       employee.ZoneId or 0,
-        "zoneName":     employee.Zone_Name or "",
-        "email":        employee.email_addr or "",
-        "mobileNo":     employee.phone or "",
-        "department":   employee.deptDescription or "Operations",
-        "deptCd":       employee.deptCd or "",
-        "designation":  employee.Designation or "Officer",
-        "scale":        employee.GRADE or "",
-        "grade":        employee.GRADE or "",
-        "active":       employee.Active == "Y",
-        "isAdmin":      is_admin,
+        "employeeName":  employee.Name or "Bank Officer",
+        "pfId":          emp_id_str,
+        "employeeId":    emp_id_str,
+        "role":          role,
+        "branchId":      employee.Locationid or 1000,
+        "branchName":    employee.Branch_Name or "Branch",
+        "locationType":  employee.LocationType or role,
+        "regionId":      employee.RegionId or 0,
+        "regionName":    employee.Region_Name or "",
+        "zoneId":        employee.ZoneId or 0,
+        "zoneName":      employee.Zone_Name or "",
+        "email":         employee.email_addr or "",
+        "mobileNo":      employee.phone or "",
+        "department":    employee.deptDescription or "Operations",
+        "deptCd":        employee.deptCd or "",
+        "designation":   employee.Designation or "Officer",
+        "scale":         employee.GRADE or "",
+        "grade":         employee.GRADE or "",
+        "active":        employee.Active == "Y",
+        "isAdmin":       is_admin,
+        "canSwitchRole": can_switch_role,
     }
 
 

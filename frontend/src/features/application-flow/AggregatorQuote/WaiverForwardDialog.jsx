@@ -1,11 +1,6 @@
 import React, { useState, useEffect } from "react";
 import {
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
   Typography,
-  IconButton,
   Box,
   Paper,
   Button,
@@ -19,11 +14,11 @@ import {
   Alert
 } from "@mui/material";
 import {
-  Close,
   ForwardOutlined,
   CheckCircleOutline,
   InfoOutlined,
 } from "@mui/icons-material";
+import DialogWithHeader from "&src/components/Dialog/DialogWithHeader";
 import { formatNumber } from "&src/utils";
 
 const WaiverForwardDialog = ({
@@ -55,76 +50,69 @@ const WaiverForwardDialog = ({
   };
 
   return (
-    <Dialog
+    <DialogWithHeader
       open={open}
       onClose={() => !waiverSubmitting && onClose()}
       maxWidth="sm"
-      fullWidth
-      PaperProps={{
-        sx: {
-          borderRadius: "14px",
-          overflow: "hidden",
-          boxShadow: "0 20px 40px rgba(0,0,0,0.25)"
-        }
-      }}
-    >
-      {/* Dialog Header */}
-      <DialogTitle
-        sx={{
-          background: "linear-gradient(90deg, #176FC1 0%, #135FA6 40%, #9B0A2E 80%, #CE0F3E 100%)",
-          backgroundColor: "#176FC1",
-          color: "#ffffff",
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          py: 2,
-          px: 3,
-          boxShadow: "0 4px 16px rgba(0, 0, 0, 0.2)",
-          borderBottom: "3px solid #CE0F3E",
-        }}
-      >
-        <Box display="flex" alignItems="center" gap={1.2}>
-          <ForwardOutlined sx={{ color: "#ffffff", fontSize: 24 }} />
-          <Typography
-            variant="h6"
-            fontWeight={800}
-            sx={{ color: "#ffffff !important", fontSize: "16px", letterSpacing: "0.2px" }}
-          >
-            Forward for Customer Acceptance
-          </Typography>
-        </Box>
-        <Box display="flex" alignItems="center" gap={1.5}>
-          {applicationId && (
-            <Chip
-              label={`App ID: #${applicationId}`}
-              size="small"
-              sx={{
-                bgcolor: "rgba(255, 255, 255, 0.2)",
-                color: "#ffffff",
-                fontWeight: 700,
-                fontSize: "0.75rem",
-                border: "1px solid rgba(255, 255, 255, 0.35)",
-              }}
-            />
-          )}
-          <IconButton
-            size="small"
+      headerText="Forward for Customer Acceptance"
+      icon={ForwardOutlined}
+      appId={applicationId ? `#${applicationId}` : undefined}
+      closeDisabled={waiverSubmitting}
+      contentSx={{ p: 3, bgcolor: "#ffffff" }}
+      actionsSx={{ py: 1.8, px: 3, bgcolor: "#f8fafc", justifyContent: "flex-end", gap: 1.5 }}
+      actions={
+        <>
+          <Button
+            variant="outlined"
             onClick={onClose}
             disabled={waiverSubmitting}
             sx={{
-              color: "#ffffff",
-              bgcolor: "rgba(255,255,255,0.15)",
+              textTransform: "none",
+              fontWeight: 700,
+              fontSize: "12.5px",
               borderRadius: "8px",
-              "&:hover": { bgcolor: "rgba(255,255,255,0.3)" }
+              px: 2.5,
+              py: "6px",
+              color: "#64748b",
+              borderColor: "#cbd5e1",
+              "&:hover": { bgcolor: "#f1f5f9", borderColor: "#94a3b8" }
             }}
           >
-            <Close fontSize="small" />
-          </IconButton>
-        </Box>
-      </DialogTitle>
-
-      {/* Dialog Body */}
-      <DialogContent sx={{ p: 3, bgcolor: "#ffffff" }}>
+            Cancel
+          </Button>
+          <Button
+            variant="contained"
+            onClick={handleExecute}
+            disabled={waiverSubmitting || !confirmedConsent}
+            sx={{
+              textTransform: "none",
+              fontWeight: 700,
+              fontSize: "12.5px",
+              borderRadius: "8px",
+              px: 3,
+              py: "6px",
+              bgcolor: "#0E4F8D !important",
+              color: "#ffffff !important",
+              boxShadow: "0 2px 8px rgba(14,79,141,0.25)",
+              "&:hover": { bgcolor: "#0b3d6d !important" },
+              "&.Mui-disabled": { bgcolor: "#cbd5e1 !important", color: "#94a3b8 !important" }
+            }}
+          >
+            {waiverSubmitting ? (
+              <Stack direction="row" spacing={1} alignItems="center">
+                <CircularProgress size={16} color="inherit" />
+                <span>Processing...</span>
+              </Stack>
+            ) : (
+              <Stack direction="row" spacing={0.8} alignItems="center">
+                <CheckCircleOutline sx={{ fontSize: 17 }} />
+                <span>Confirm &amp; Send to RO</span>
+              </Stack>
+            )}
+          </Button>
+        </>
+      }
+    >
         {/* Aggregator Overview Card */}
         <Paper
           elevation={0}
@@ -232,70 +220,7 @@ const WaiverForwardDialog = ({
             }
           />
         </Box>
-      </DialogContent>
-
-      {/* Dialog Footer Actions */}
-      <DialogActions
-        sx={{
-          py: 1.8,
-          px: 3,
-          bgcolor: "#f8fafc",
-          borderTop: "1px solid #e2e8f0",
-          display: "flex",
-          justifyContent: "flex-end",
-          gap: 1.5
-        }}
-      >
-        <Button
-          variant="outlined"
-          onClick={onClose}
-          disabled={waiverSubmitting}
-          sx={{
-            textTransform: "none",
-            fontWeight: 700,
-            fontSize: "12.5px",
-            borderRadius: "8px",
-            px: 2.5,
-            py: "6px",
-            color: "#64748b",
-            borderColor: "#cbd5e1",
-            "&:hover": { bgcolor: "#f1f5f9", borderColor: "#94a3b8" }
-          }}
-        >
-          Cancel
-        </Button>
-        <Button
-          variant="contained"
-          onClick={handleExecute}
-          disabled={waiverSubmitting || !confirmedConsent}
-          sx={{
-            textTransform: "none",
-            fontWeight: 700,
-            fontSize: "12.5px",
-            borderRadius: "8px",
-            px: 3,
-            py: "6px",
-            bgcolor: "#0E4F8D !important",
-            color: "#ffffff !important",
-            boxShadow: "0 2px 8px rgba(14,79,141,0.25)",
-            "&:hover": { bgcolor: "#0b3d6d !important" },
-            "&.Mui-disabled": { bgcolor: "#cbd5e1 !important", color: "#94a3b8 !important" }
-          }}
-        >
-          {waiverSubmitting ? (
-            <Stack direction="row" spacing={1} alignItems="center">
-              <CircularProgress size={16} color="inherit" />
-              <span>Processing...</span>
-            </Stack>
-          ) : (
-            <Stack direction="row" spacing={0.8} alignItems="center">
-              <CheckCircleOutline sx={{ fontSize: 17 }} />
-              <span>Confirm & Send to RO</span>
-            </Stack>
-          )}
-        </Button>
-      </DialogActions>
-    </Dialog>
+    </DialogWithHeader>
   );
 };
 

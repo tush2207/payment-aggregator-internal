@@ -1,14 +1,7 @@
 import React, { useState } from "react";
 import { useSelector, useDispatch } from "react-redux";
 import {
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
   TextField,
-  AppBar,
-  Toolbar,
-  IconButton,
   Typography,
   Slide,
   Box,
@@ -21,10 +14,10 @@ import {
   Chip,
   Alert,
 } from "@mui/material";
-import CloseIcon from "@mui/icons-material/Close";
 import TimelineIcon from "@mui/icons-material/Timeline";
 import CancelOutlinedIcon from "@mui/icons-material/CancelOutlined";
 import HelpOutlineIcon from "@mui/icons-material/HelpOutline";
+import DialogWithHeader from "&src/components/Dialog/DialogWithHeader";
 import {
   selectDialogOpen,
   selectApplicationDetails,
@@ -38,7 +31,7 @@ import RoleBasedWorkflowStepper from '&src/features/application-flow/RoleBasedWo
 import WorkflowTabs from '&src/features/application-flow/WorkflowTabs';
 import ApplicationHelpdeskSection from '&src/features/application-flow/ApplicationHelpdeskSection';
 import useStatusWiseAlert from "&src/components/feedback/ToastNotifications/useStatusWiseAlert";
-import { isUserAdmin } from "&src/utils";
+import { isUserAdmin, isUserReadOnly } from "&src/utils";
 
 // Slide transition from bottom for full-screen dialog
 const Transition = React.forwardRef(function Transition(props, ref) {
@@ -110,77 +103,77 @@ export default function ApplicationFlowDialog() {
 
   if (!application) return null;
 
-  const currentUserId = sessionStorage.getItem('userId') || sessionStorage.getItem('user_id') || (JSON.parse(sessionStorage.getItem('userDetails') || '{}')).employeeId || (JSON.parse(sessionStorage.getItem('userDetails') || '{}')).pfNumber;
-  const isReadOnlyUser = String(currentUserId) === '115019' || !isAdmin;
+  const isReadOnlyUser = isUserReadOnly(userDetails) || !isAdmin;
   const isRejected = application.status?.toLowerCase()?.includes('reject') || Boolean(application.reasonOfRejection) || Boolean(application.rejectedDate);
 
   const canCOReject = isAdmin && isCO && !isRejected && !application.isFinalApproved;
 
   return (
     <>
-      <Dialog
+      <DialogWithHeader
         fullScreen
         open={open}
         onClose={handleClose}
         TransitionComponent={Transition}
+        headerText={`Application Workflow: ${application.customerName}`}
+        icon={TimelineIcon}
+        appId={application.applicationId}
         PaperProps={{
           sx: {
             backgroundColor: "#f4f6f8",
           },
         }}
-      >
-        {/* Sticky Premium Header */}
-        <AppBar
-          position="sticky"
-          sx={{
-            background: "linear-gradient(90deg, #176FC1 0%, #135FA6 40%, #9B0A2E 80%, #CE0F3E 100%)",
-            backgroundColor: "#176FC1",
-            boxShadow: "0 4px 20px rgba(0, 0, 0, 0.25)",
-            borderBottom: "3px solid #CE0F3E",
-            borderRadius: 0,
-          }}
-        >
-          <Toolbar>
-            <TimelineIcon sx={{ mr: 2, fontSize: 28 }} />
-            <Typography sx={{ flex: 1, fontWeight: 700 }} variant="h6" component="div">
-              Application Workflow: {application.customerName}
-            </Typography>
-
-            {canCOReject && (
-              <Button
-                variant="contained"
-                color="error"
-                size="small"
-                startIcon={<CancelOutlinedIcon />}
-                onClick={handleOpenReject}
-                sx={{ mr: 2, textTransform: "none", fontWeight: 700 }}
-              >
-                Reject Application (CO)
-              </Button>
-            )}
-
-            <Typography
-              variant="subtitle2"
-              sx={{
-                mr: 3,
-                backgroundColor: "rgba(255,255,255,0.15)",
-                px: 1.5,
-                py: 0.5,
-                borderRadius: 0,
-                fontWeight: 600,
-                fontSize: "12px",
-              }}
+        contentSx={{ p: 0, bgcolor: "#f4f6f8" }}
+        headerRight={
+          canCOReject ? (
+            <Button
+              variant="contained"
+              color="error"
+              size="small"
+              startIcon={<CancelOutlinedIcon />}
+              onClick={handleOpenReject}
+              sx={{ textTransform: "none", fontWeight: 700 }}
             >
-              App ID: {application.applicationId}
-            </Typography>
-            <IconButton edge="end" color="inherit" onClick={handleClose} aria-label="close">
-              <CloseIcon />
-            </IconButton>
-          </Toolbar>
-        </AppBar>
-
+              Reject Application (CO)
+            </Button>
+          ) : null
+        }
+        actionsSx={{
+          bgcolor: "#ffffff",
+          borderTop: "1px solid #e2e8f0",
+          py: 2,
+          px: 4,
+          justifyContent: "space-between",
+        }}
+        actions={
+          <>
+            <Box display="flex" alignItems="center" gap={1}>
+              {application.reasonOfRejection && (
+                <Typography variant="body2" color="error.main" fontWeight={700}>
+                  Rejection Reason: {application.reasonOfRejection}
+                </Typography>
+              )}
+            </Box>
+            <Box display="flex" gap={2}>
+              {canCOReject && (
+                <Button
+                  variant="outlined"
+                  color="error"
+                  startIcon={<CancelOutlinedIcon />}
+                  onClick={handleOpenReject}
+                >
+                  Reject Application
+                </Button>
+              )}
+              <Button variant="outlined" color="inherit" onClick={handleClose}>
+                Close Workflow
+              </Button>
+            </Box>
+          </>
+        }
+      >
         {/* Main Content Area - Full Width without bulky bounding box */}
-        <Container maxWidth={false} sx={{ mt: 1.5, mb: 10, pb: 4, px: { xs: 1, sm: 2 } }}>
+        <Container maxWidth={false} sx={{ mt: 1.5, mb: 2, pb: 2, px: { xs: 1, sm: 2 } }}>
 
 
           {/* Rejection Details & Workflow Lockout Banner */}
@@ -258,47 +251,6 @@ export default function ApplicationFlowDialog() {
           </Box>
         </Container>
 
-        {/* Sticky Footer */}
-        <Box
-          sx={{
-            position: "fixed",
-            bottom: 0,
-            left: 0,
-            right: 0,
-            bgcolor: "#ffffff",
-            borderTop: "1px solid #e2e8f0",
-            py: 2,
-            px: 4,
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            zIndex: 1000,
-          }}
-        >
-          <Box display="flex" alignItems="center" gap={1}>
-            {application.reasonOfRejection && (
-              <Typography variant="body2" color="error.main" fontWeight={700}>
-                Rejection Reason: {application.reasonOfRejection}
-              </Typography>
-            )}
-          </Box>
-          <Box display="flex" gap={2}>
-            {canCOReject && (
-              <Button
-                variant="outlined"
-                color="error"
-                startIcon={<CancelOutlinedIcon />}
-                onClick={handleOpenReject}
-              >
-                Reject Application
-              </Button>
-            )}
-            <Button variant="outlined" color="inherit" onClick={handleClose}>
-              Close Workflow
-            </Button>
-          </Box>
-        </Box>
-
         {/* Loading Overlay */}
         <Backdrop
           sx={{ color: "#fff", zIndex: (theme) => theme.zIndex.drawer + 1 }}
@@ -306,37 +258,48 @@ export default function ApplicationFlowDialog() {
         >
           <CircularProgress color="inherit" />
         </Backdrop>
-      </Dialog>
+      </DialogWithHeader>
 
       {/*  CO REJECTION MODAL */}
-      <Dialog open={rejectModalOpen} onClose={() => setRejectModalOpen(false)} maxWidth="xs" fullWidth>
-        <DialogTitle sx={{ fontWeight: 700, color: 'error.main', display: 'flex', alignItems: 'center', gap: 1 }}>
-          <CancelOutlinedIcon color="error" /> Reject Application (CO)
-        </DialogTitle>
-        <DialogContent dividers>
-          <Typography variant="body2" mb={2}>
-            Are you sure you want to reject application <strong>#{application?.applicationId}</strong> ({application?.customerName})?
-          </Typography>
-          <TextField
-            fullWidth
-            multiline
-            rows={3}
-            label="Reason for Rejection"
-            placeholder="Enter reason for rejecting this application..."
-            value={rejectReason}
-            onChange={(e) => setRejectReason(e.target.value)}
-            required
-          />
-        </DialogContent>
-        <DialogActions sx={{ p: 2 }}>
-          <Button onClick={() => setRejectModalOpen(false)} variant="outlined" color="inherit">
-            Cancel
-          </Button>
-          <Button onClick={handleConfirmReject} variant="contained" color="error" disabled={submittingReject}>
-            {submittingReject ? "Rejecting..." : "Confirm Reject"}
-          </Button>
-        </DialogActions>
-      </Dialog>
+      <DialogWithHeader
+        open={rejectModalOpen}
+        onClose={() => !submittingReject && setRejectModalOpen(false)}
+        maxWidth="xs"
+        headerText="Reject Application (CO)"
+        icon={<CancelOutlinedIcon color="error" />}
+        headerBg="#fef2f2"
+        headerColor="#991b1b"
+        headerBorderBottom="1px solid #fecaca"
+        dividers
+        closeDisabled={submittingReject}
+        actionsSx={{ p: 2 }}
+        actions={
+          <>
+            <Button onClick={() => setRejectModalOpen(false)} variant="outlined" color="inherit" disabled={submittingReject}>
+              Cancel
+            </Button>
+            <Button onClick={handleConfirmReject} variant="contained" color="error" disabled={submittingReject}>
+              {submittingReject ? "Rejecting..." : "Confirm Reject"}
+            </Button>
+          </>
+        }
+      >
+        <Typography variant="body2" mb={2}>
+          Are you sure you want to reject application <strong>#{application?.applicationId}</strong> ({application?.customerName})?
+        </Typography>
+        <TextField
+          id="co-reject-reason"
+          name="rejectReason"
+          fullWidth
+          multiline
+          rows={3}
+          label="Reason for Rejection"
+          placeholder="Enter reason for rejecting this application..."
+          value={rejectReason}
+          onChange={(e) => setRejectReason(e.target.value)}
+          required
+        />
+      </DialogWithHeader>
     </>
   );
 }

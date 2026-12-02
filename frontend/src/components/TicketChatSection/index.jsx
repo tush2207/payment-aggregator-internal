@@ -4,8 +4,8 @@ import HelpdeskServices from "&src/services/helpdesk";
 import SendIcon from "@mui/icons-material/Send";
 import AttachFileRounded from "@mui/icons-material/AttachFileRounded";
 import { Box, IconButton, Paper, TextField, Typography, Tooltip, CircularProgress } from "@mui/material";
+import applicationServices from "&src/services/applications";
 import { useEffect, useRef, useState } from "react";
-import axios from "axios";
 
 // Helper to render message content with clickable attachment links
 const renderMessageContent = (text, isCurrentUser) => {
@@ -134,18 +134,9 @@ const TicketChatSection = ({ ticketData, openMessegner }) => {
         if (!file) return;
         setUploadingFile(true);
         try {
-            const formData = new FormData();
-            formData.append("file", file);
-            const token = sessionStorage.getItem("accessToken");
-            const res = await axios.post("/api/files/upload", formData, {
-                headers: {
-                    "Content-Type": "multipart/form-data",
-                    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-                },
-            });
-            if (res?.data?.fileId) {
-                const fileUrl = `/api/files/download/${res.data.fileId}`;
-                setMsg((prev) => (prev ? `${prev} [Attachment: ${file.name}](${fileUrl})` : `[Attachment: ${file.name}](${fileUrl})`));
+            const uploaded = await applicationServices.uploadAttachmentFile(file);
+            if (uploaded?.url) {
+                setMsg((prev) => (prev ? `${prev} [Attachment: ${uploaded.name}](${uploaded.url})` : `[Attachment: ${uploaded.name}](${uploaded.url})`));
             }
         } catch (err) {
             console.error("Attachment upload failed:", err);

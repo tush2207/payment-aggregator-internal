@@ -152,17 +152,45 @@ export const useAdminRoleSwitcher = ({ open, currentUser, onClose }) => {
     }
   };
 
-  // Handle Branch selection change
+  /**
+   * Updates selected branch state when either a master branch object or free text is entered.
+   * @param {object|string} newBranch - Selected branch option or typed branch label.
+   */
   const handleBranchChange = (newBranch) => {
     if (typeof newBranch === 'string') {
-      setSelectedBranch({ branchId: '2394', branchName: newBranch });
+      setSelectedBranch({ branchId: '', branchName: newBranch });
     } else {
       setSelectedBranch(newBranch);
     }
     setValidationError('');
   };
 
-  // Apply Role & Scope View
+  // Fallback Central Office identifiers read strictly from .env for CO view resets
+  const defaultCoZoneId = String(import.meta.env.VITE_DEFAULT_CO_ZONE_ID || '');
+  const defaultCoZoneName = String(import.meta.env.VITE_DEFAULT_CO_ZONE_NAME || 'Central Office');
+  const defaultCoRegionId = String(import.meta.env.VITE_DEFAULT_CO_REGION_ID || '');
+  const defaultCoRegionName = String(import.meta.env.VITE_DEFAULT_CO_REGION_NAME || 'Central Office');
+  const defaultCoBranchId = String(import.meta.env.VITE_DEFAULT_CO_BRANCH_ID || '');
+  const defaultCoBranchName = String(import.meta.env.VITE_DEFAULT_CO_BRANCH_NAME || 'CENTRAL OFFICE');
+
+  /**
+   * Captures the original authenticated user record before role simulation so
+   * `canUserSwitchRole` and reset-to-default always retain the user's true PF ID.
+   */
+  const persistOriginalUserIfUnset = () => {
+    try {
+      if (!sessionStorage.getItem('originalUserDetails') && currentUser) {
+        sessionStorage.setItem('originalUserDetails', JSON.stringify(currentUser));
+      }
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  /**
+   * Validates required hierarchy fields for CO/ZO/RO/BO, updates session/local storage
+   * with the simulated office scope, and reloads the dashboard view.
+   */
   const handleApply = () => {
     if (role === 'ZO' && !selectedZone) {
       setValidationError('Please select a Zone to continue.');
@@ -193,14 +221,16 @@ export const useAdminRoleSwitcher = ({ open, currentUser, onClose }) => {
       }
     }
 
-    const zId = role === 'CO' ? '1109' : (selectedZone?.zoneId || '1109');
-    const zName = role === 'CO' ? 'Central Office' : (selectedZone?.zoneName || (typeof selectedZone === 'string' ? selectedZone : 'Central Office'));
+    persistOriginalUserIfUnset();
 
-    const rId = role === 'CO' || role === 'ZO' ? (role === 'CO' ? '1169' : '') : (selectedRegion?.regionId || '1169');
-    const rName = role === 'CO' || role === 'ZO' ? (role === 'CO' ? 'Central Office' : '') : (selectedRegion?.regionName || (typeof selectedRegion === 'string' ? selectedRegion : ''));
+    const zId = role === 'CO' ? defaultCoZoneId : (selectedZone?.zoneId || defaultCoZoneId);
+    const zName = role === 'CO' ? defaultCoZoneName : (selectedZone?.zoneName || (typeof selectedZone === 'string' ? selectedZone : defaultCoZoneName));
 
-    const bId = role === 'BO' ? (selectedBranch?.branchId || '2394') : (role === 'CO' ? '2394' : '');
-    const bName = role === 'BO' ? (selectedBranch?.branchName || (typeof selectedBranch === 'string' ? selectedBranch : 'CHEMBUR')) : (role === 'CO' ? 'CENTRAL OFFICE' : '');
+    const rId = role === 'CO' || role === 'ZO' ? (role === 'CO' ? defaultCoRegionId : '') : (selectedRegion?.regionId || defaultCoRegionId);
+    const rName = role === 'CO' || role === 'ZO' ? (role === 'CO' ? defaultCoRegionName : '') : (selectedRegion?.regionName || (typeof selectedRegion === 'string' ? selectedRegion : ''));
+
+    const bId = role === 'BO' ? (selectedBranch?.branchId || '') : (role === 'CO' ? defaultCoBranchId : '');
+    const bName = role === 'BO' ? (selectedBranch?.branchName || (typeof selectedBranch === 'string' ? selectedBranch : '')) : (role === 'CO' ? defaultCoBranchName : '');
 
     const updated = {
       ...currentUser,
@@ -234,21 +264,32 @@ export const useAdminRoleSwitcher = ({ open, currentUser, onClose }) => {
     window.location.reload();
   };
 
-  // Reset to default Central Office view
+  /**
+   * Restores the original Central Office session profile saved prior to role switching.
+   */
   const handleResetToDefault = () => {
+    let originalUser = null;
+    try {
+      const stored = sessionStorage.getItem('originalUserDetails');
+      if (stored) originalUser = JSON.parse(stored);
+    } catch {
+      originalUser = null;
+    }
+
+    const baseUser = originalUser || currentUser || {};
     const defaultProfile = {
-      ...currentUser,
+      ...baseUser,
       role: 'CO',
       locationType: 'CO',
-      zoneId: '1109',
-      zoneName: 'Central Office',
-      Zone_Name: 'Central Office',
-      regionId: '1169',
-      regionName: 'Central Office',
-      Region_Name: 'Central Office',
-      branchId: '2394',
-      branchName: 'CENTRAL OFFICE',
-      Branch_Name: 'CENTRAL OFFICE',
+      zoneId: baseUser.zoneId ?? defaultCoZoneId,
+      zoneName: baseUser.zoneName || baseUser.Zone_Name || defaultCoZoneName,
+      Zone_Name: baseUser.Zone_Name || baseUser.zoneName || defaultCoZoneName,
+      regionId: baseUser.regionId ?? defaultCoRegionId,
+      regionName: baseUser.regionName || baseUser.Region_Name || defaultCoRegionName,
+      Region_Name: baseUser.Region_Name || baseUser.regionName || defaultCoRegionName,
+      branchId: baseUser.branchId ?? defaultCoBranchId,
+      branchName: baseUser.branchName || baseUser.Branch_Name || defaultCoBranchName,
+      Branch_Name: baseUser.Branch_Name || baseUser.branchName || defaultCoBranchName,
     };
     sessionStorage.setItem('role', 'CO');
     sessionStorage.removeItem('simulatedRegion');

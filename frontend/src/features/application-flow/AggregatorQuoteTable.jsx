@@ -39,7 +39,7 @@ import {
   getProjectionsForCustomer,
   getChannelOrder
 } from "&src/utils/calculation";
-import { sortAggregatorsByQuote } from "&src/utils";
+import { sortAggregatorsByQuote, isUserReadOnly } from "&src/utils";
 
 import DatePicker from "&src/components/DatePicker";
 import DialogWithHeader from "&src/components/Dialog/DialogWithHeader";
@@ -113,12 +113,7 @@ const AggregatorQuoteTable = ({ customerDetails }) => {
   const [emailManagerPhone, setEmailManagerPhone] = useState("022-49197333");
   const [emailCustomNotes, setEmailCustomNotes] = useState("");
 
-  const currentUserId =
-    sessionStorage.getItem("userId") ||
-    sessionStorage.getItem("user_id") ||
-    JSON.parse(sessionStorage.getItem("userDetails") || "{}").employeeId ||
-    JSON.parse(sessionStorage.getItem("userDetails") || "{}").pfNumber;
-  const isReadOnlyUser = String(currentUserId) === "115019";
+  const isReadOnlyUser = isUserReadOnly();
   const isRejected =
     customerDetails?.status?.toLowerCase()?.includes("reject") ||
     Boolean(customerDetails?.reasonOfRejection) ||

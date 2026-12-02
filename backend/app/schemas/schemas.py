@@ -27,9 +27,9 @@ class TokenData(BaseModel):
     username: Optional[str] = None
 
 class DevLoginRequest(BaseModel):
-    username: Optional[str] = "145538"
+    username: Optional[str] = None
     password: Optional[str] = None
-    role: Optional[str] = "CO"
+    role: Optional[str] = None
     pfId: Optional[str] = None
 
 class PaymentAggregator(BaseModel):

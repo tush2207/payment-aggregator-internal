@@ -4,8 +4,6 @@ import { getMethod, postMethod, putMethod, deleteMethod } from '&src/services/ax
 const applicationServices = {
   //  Get all applications
   getAllApplications: async ({ zoneId, page, search, status, category, createdAt, financialYear, month, startDate, endDate, pageSize, branchId, regionId, exportType, userRole, config } = {}) => {
-    console.log('getAllApplicationsprops', zoneId, page, search, status, category, createdAt, financialYear, month, startDate, endDate, pageSize, branchId, regionId, exportType, userRole)
-
     try {
       const response = await getMethod(ApiUrls.GET_ALL_APPLICATIONS(zoneId, page, search, status, category, createdAt, financialYear, month, startDate, endDate, pageSize, branchId, regionId, exportType, userRole), config);
 
@@ -107,6 +105,19 @@ const applicationServices = {
       console.error(`Error in ${ApiUrls.UPLOAD_FILE}:`, error);
       throw error;
     }
+  },
+
+  //  Shared helper for query/ticket attachment uploads
+  uploadAttachmentFile: async (file, config) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    const res = await applicationServices.uploadFile(formData, config);
+    const fileId = res?.data?.fileId || res?.data?.data?.fileId || null;
+    const url =
+      res?.data?.url ||
+      res?.data?.fileUrl ||
+      (fileId ? `/api/files/download/${fileId}` : null);
+    return { fileId, name: file.name, url, size: file.size };
   },
 
   //  Download file

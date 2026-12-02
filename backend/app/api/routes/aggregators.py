@@ -27,6 +27,7 @@ from app.schemas.schemas import (
 from app.services.email_service import EmailService
 from app.api.routes.notifications import create_notification
 from app.core.aggregator_security import generate_strong_password, hash_password
+from app.utils.helpers import get_user_identifier, normalize_mobile_no
 
 router = APIRouter()
 
@@ -158,12 +159,8 @@ def create_manageAggregator(
         raw_dict.pop(k, None)
 
     # Convert mobileNo to int if numeric
-    if "mobileNo" in raw_dict and raw_dict["mobileNo"] is not None:
-        try:
-            cleaned_mob = str(raw_dict["mobileNo"]).replace("-", "").replace(" ", "").replace("+", "").strip()
-            raw_dict["mobileNo"] = int(cleaned_mob) if cleaned_mob.isdigit() else None
-        except Exception:
-            raw_dict["mobileNo"] = None
+    if "mobileNo" in raw_dict:
+        raw_dict["mobileNo"] = normalize_mobile_no(raw_dict["mobileNo"])
 
     valid_cols = {c.name for c in ManageAggregatorInDB.__table__.columns}
     safe_kwargs = {k: v for k, v in raw_dict.items() if k in valid_cols and v is not None}
@@ -180,7 +177,7 @@ def create_manageAggregator(
 
     # Record Audit Log
     try:
-        admin_name = getattr(current_user, "EmployeeId", None) or getattr(current_user, "username", "CBI Admin")
+        admin_name = get_user_identifier(current_user)
         log_aggregator_audit(
             db=db,
             action="ONBOARDED",
@@ -341,11 +338,7 @@ def update_manageAggregator(id: int, new_manageAggregator: ManageAggregatorUpdat
     update_data = new_manageAggregator.dict(exclude_unset=True) if hasattr(new_manageAggregator, 'dict') else dict(new_manageAggregator.__dict__)
 
     if "mobileNo" in update_data:
-        if update_data["mobileNo"] is not None and str(update_data["mobileNo"]).strip() != "":
-            cleaned_mob = str(update_data["mobileNo"]).replace("-", "").replace(" ", "").replace("+", "").strip()
-            update_data["mobileNo"] = int(cleaned_mob) if cleaned_mob.isdigit() else None
-        else:
-            update_data["mobileNo"] = None
+        update_data["mobileNo"] = normalize_mobile_no(update_data["mobileNo"])
 
     if "services" in update_data and isinstance(update_data["services"], list):
         update_data["services"] = "|".join(str(s).strip() for s in update_data["services"] if str(s).strip())
@@ -361,7 +354,7 @@ def update_manageAggregator(id: int, new_manageAggregator: ManageAggregatorUpdat
 
     new_status = getattr(existing_manageAggregator, "status", "active")
     action_type = "STATUS_CHANGED" if old_status != new_status else "UPDATED"
-    admin_name = getattr(current_user, "EmployeeId", None) or getattr(current_user, "username", "CBI Admin")
+    admin_name = get_user_identifier(current_user)
     log_aggregator_audit(
         db=db,
         action=action_type,

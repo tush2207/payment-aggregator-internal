@@ -99,9 +99,39 @@ get_mssql_db = get_employee_db
 
 
 def get_db():
+    """
+    Yields a primary SQLAlchemy session (Oracle or SQLite in DEV).
+    Automatically dispatches a throttled DB_DOWN incident alert if the engine is uninitialized
+    or an active request fails due to a database connectivity loss.
+    """
+    if SessionLocal is None:
+        from app.services.alert_service import notify_db_down
+        notify_db_down(
+            component="Primary Database",
+            error="SessionLocal is not initialized (primary database engine unavailable).",
+        )
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "statusCode": 503,
+                "status": "error",
+                "error_code": "DATABASE_UNAVAILABLE",
+                "message": "Primary database connection is currently unavailable.",
+                "data": None,
+            },
+        )
+
     db = SessionLocal()
     try:
         yield db
+    except Exception as exc:
+        from app.services.alert_service import is_database_exception, notify_db_down
+        if is_database_exception(exc):
+            notify_db_down(
+                component="Primary Database",
+                error=exc,
+            )
+        raise
     finally:
         try:
             db.close()
@@ -177,7 +207,7 @@ async def get_current_user(token: str = Depends(oauth2_scheme), db: Session = De
     return user
 
 
-READ_ONLY_USERS = set()
+READ_ONLY_USERS = set(getattr(config, "READ_ONLY_USERS", []))
 
 
 def is_admin_user(user: Any) -> bool:

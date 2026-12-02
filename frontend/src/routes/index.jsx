@@ -5,7 +5,6 @@ import ProtectedLayout from '&src/components/layout/ProtectedLayout';
 import PageErrorBoundary from '&src/components/layout/PageErrorBoundary';
 import NetworkStatusBanner from '&src/components/common/NetworkStatusBanner';
 import { getCookie } from '&src/utils/cookies';
-import { Helmet } from 'react-helmet';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import {
   APPLICATION_ROUTES_URLS,
@@ -13,6 +12,13 @@ import {
   PROTECTED_ROUTES,
   PUBLIC_ERROR_ROUTES,
 } from '&src/routes/routesConfig';
+
+const RouteTitle = ({ title, children }) => {
+  useEffect(() => {
+    document.title = title || 'Payment Aggregator Portal';
+  }, [title]);
+  return children;
+};
 
 const ProtectedRoute = ({ element, allowedRoles, userRole, redirectTo }) => {
   const role = userRole || sessionStorage.getItem('role') || localStorage.getItem('role') || 'CO';
@@ -30,17 +36,16 @@ const renderRoutes = (routes, userRole) => {
         path={route.path}
         element={
           <PageErrorBoundary pageName={route.path}>
-            <Helmet>
-              <title>{route.pageTitle || 'Payment Aggregator Portal'}</title>
-            </Helmet>
-            <Suspense fallback={<FullScreenLoader />}>
-              <ProtectedRoute
-                element={route.element}
-                allowedRoles={route.allowedRoles}
-                userRole={userRole}
-                redirectTo={APPLICATION_ROUTES_URLS.ACCESS_DENIED}
-              />
-            </Suspense>
+            <RouteTitle title={route.pageTitle}>
+              <Suspense fallback={<FullScreenLoader />}>
+                <ProtectedRoute
+                  element={route.element}
+                  allowedRoles={route.allowedRoles}
+                  userRole={userRole}
+                  redirectTo={APPLICATION_ROUTES_URLS.ACCESS_DENIED}
+                />
+              </Suspense>
+            </RouteTitle>
           </PageErrorBoundary>
         }
       />
