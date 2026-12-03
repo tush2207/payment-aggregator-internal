@@ -656,6 +656,7 @@ export const PAYMENT_AGGREGATOR_WORKFLOW = (applicationStatus) => {
 
   return [
     {
+      stageIndex: 0,
       role: 'BO / RO / ZO / CO',
       label: 'Application Submission',
       description: 'Branch submits application and documents.',
@@ -665,6 +666,7 @@ export const PAYMENT_AGGREGATOR_WORKFLOW = (applicationStatus) => {
       approvedBy: applicationStatus.createdByBRId ? `ID: ${applicationStatus.createdByBRId}` : 'Branch User',
     },
     {
+      stageIndex: 1,
       role: 'BO / RO / ZO / CO',
       label: 'RO / ZO Review',
       description: 'RO / ZO reviews and uploads RH / ZH Recommendation.',
@@ -680,6 +682,7 @@ export const PAYMENT_AGGREGATOR_WORKFLOW = (applicationStatus) => {
         : null,
     },
     {
+      stageIndex: 2,
       role: 'BO / RO / ZO / CO',
       label: 'CO Review',
       description: 'CO reviews and forwards details to Aggregator.',
@@ -693,6 +696,7 @@ export const PAYMENT_AGGREGATOR_WORKFLOW = (applicationStatus) => {
         : null,
     },
     {
+      stageIndex: 3,
       role: 'AEPA',
       label: 'Quote Submission',
       description: 'Aggregator submits quotes.',
@@ -702,6 +706,7 @@ export const PAYMENT_AGGREGATOR_WORKFLOW = (applicationStatus) => {
       approvedBy: applicationStatus.finalizedAggregatorName || (isStage4Completed ? 'Payment Aggregator' : null),
     },
     {
+      stageIndex: 4,
       role: 'CO',
       label: 'Quote Analysis',
       description: 'CO selects suitable quote and applies mark-up.',
@@ -717,6 +722,7 @@ export const PAYMENT_AGGREGATOR_WORKFLOW = (applicationStatus) => {
         : null,
     },
     {
+      stageIndex: 5,
       role: 'RO / CO',
       label: 'Customer Acceptance',
       description: 'Customer accepts terms.',
@@ -726,6 +732,7 @@ export const PAYMENT_AGGREGATOR_WORKFLOW = (applicationStatus) => {
       approvedBy: applicationStatus.customerAcceptedBy || (isStage6Completed ? 'Customer / Branch' : null),
     },
     {
+      stageIndex: 6,
       role: 'BO / RO / ZO / CO',
       label: 'Final Approval',
       description: 'CO verifies and issues PO.',

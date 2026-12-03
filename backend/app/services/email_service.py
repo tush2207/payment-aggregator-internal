@@ -1,12 +1,13 @@
 """
 Central Bank of India - Payment Aggregator Portal
-Email Dispatch Service (Passwordless Bank SMTP Relay)
+Email Dispatch Service (Passwordless Bank SMTP Relay + Inline CBI Logo + Per-Flow Controls)
 """
 
 import logging
 import smtplib
 import ssl
 from email.mime.application import MIMEApplication
+from email.mime.image import MIMEImage
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.utils import formataddr
@@ -16,6 +17,8 @@ from typing import Any, Dict, List, Optional, Union
 
 from app.core import config
 from app.services.email_templates import (
+    embed_logo_for_browser_preview,
+    get_cbi_logo_bytes,
     render_aggregator_onboarding_email,
     render_password_reset_confirmation_email,
     render_po_issuance_email,
@@ -103,15 +106,29 @@ class EmailService:
         text_content: Optional[str] = None,
         attachments: Optional[List[Dict[str, Any]]] = None,
     ) -> MIMEMultipart:
+        # 1. Build alternative text/html body
+        body_alt = MIMEMultipart("alternative")
+        if text_content:
+            body_alt.attach(MIMEText(text_content, "plain", "utf-8"))
+        if html_content:
+            body_alt.attach(MIMEText(html_content, "html", "utf-8"))
+
+        # 2. Wrap in multipart/related if inline CBI logo CID is referenced
+        logo_bytes = get_cbi_logo_bytes() if (html_content and "cid:cbi_logo" in html_content) else b""
+        if logo_bytes:
+            body_container: MIMEMultipart = MIMEMultipart("related")
+            body_container.attach(body_alt)
+            logo_img = MIMEImage(logo_bytes, _subtype="png")
+            logo_img.add_header("Content-ID", "<cbi_logo>")
+            logo_img.add_header("Content-Disposition", "inline", filename="centralbanklogo.png")
+            body_container.attach(logo_img)
+        else:
+            body_container = body_alt
+
+        # 3. Wrap in multipart/mixed if file attachments are provided
         if attachments:
             msg = MIMEMultipart("mixed")
-            body_part = MIMEMultipart("alternative")
-            if text_content:
-                body_part.attach(MIMEText(text_content, "plain", "utf-8"))
-            if html_content:
-                body_part.attach(MIMEText(html_content, "html", "utf-8"))
-            msg.attach(body_part)
-
+            msg.attach(body_container)
             for att in attachments:
                 att_name = att.get("filename", "document.docx")
                 att_bytes = att.get("content", b"")
@@ -119,11 +136,7 @@ class EmailService:
                 part["Content-Disposition"] = f'attachment; filename="{att_name}"'
                 msg.attach(part)
         else:
-            msg = MIMEMultipart("alternative")
-            if text_content:
-                msg.attach(MIMEText(text_content, "plain", "utf-8"))
-            if html_content:
-                msg.attach(MIMEText(html_content, "html", "utf-8"))
+            msg = body_container
 
         msg["Subject"] = subject
         msg["From"] = formataddr((from_name, from_email))
@@ -150,7 +163,7 @@ class EmailService:
         port = int(target_port)
         logger.info(
             f"Connecting to SMTP relay {target_host}:{port} "
-            f"(Auth=Disabled/Direct Relay, TLS={'Enabled' if (use_tls or port in (465, 587)) else 'Plain'})..."
+            f"(Sender={from_email}, Auth=Disabled/Direct Relay, TLS={'Enabled' if (use_tls or port in (465, 587)) else 'Plain'})..."
         )
 
         # Implicit SSL/TLS (port 465)
@@ -199,6 +212,8 @@ class EmailService:
         text_content: Optional[str] = None,
         cc_emails: Optional[Union[str, List[str]]] = None,
         attachments: Optional[List[Dict[str, Any]]] = None,
+        from_email: Optional[str] = None,
+        from_name: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Sends an HTML/text email using passwordless Bank SMTP relay settings.
@@ -220,6 +235,9 @@ class EmailService:
             logger.warning("No valid recipient addresses found.")
             return {"success": False, "mocked": False, "host": None, "error": "No valid recipient addresses found."}
 
+        resolved_from_email = (from_email or getattr(config, "SMTP_FROM_EMAIL", "") or "paws_notifiy@centralbankofindia.org.in").strip()
+        resolved_from_name = (from_name or getattr(config, "SMTP_FROM_NAME", "") or "Central Bank of India - Payment Aggregator Portal").strip()
+
         # Optional DEV_EMAIL_OVERRIDE routing for local QA
         dev_override = getattr(config, "DEV_EMAIL_OVERRIDE", False)
         dev_test_mail = getattr(config, "DEV_TEST_EMAIL", "")
@@ -236,15 +254,16 @@ class EmailService:
 
         all_recipients = recipients + cc_list
 
-        # Always save single latest HTML preview for inspection
+        # Always save single latest HTML preview (with embedded base64 logo for browser view)
         try:
             preview_dir = Path(__file__).resolve().parents[2] / "sent_emails"
             preview_dir.mkdir(parents=True, exist_ok=True)
             latest_file = preview_dir / "latest_email_preview.html"
+            browser_html = embed_logo_for_browser_preview(html_content or f"<pre>{text_content}</pre>")
             with open(latest_file, "w", encoding="utf-8") as f:
-                f.write(f"<!-- TO: {', '.join(recipients)} | SUBJECT: {subject} -->\n")
-                f.write(html_content or f"<pre>{text_content}</pre>")
-            logger.info(f"[EMAIL PREVIEW] Email captured to: {latest_file} (To: {recipients} | Subject: '{subject}')")
+                f.write(f"<!-- FROM: {resolved_from_name} <{resolved_from_email}> | TO: {', '.join(recipients)} | SUBJECT: {subject} -->\n")
+                f.write(browser_html)
+            logger.info(f"[EMAIL PREVIEW] Email captured to: {latest_file} (From: {resolved_from_email} | To: {recipients})")
         except Exception as save_err:
             logger.debug(f"Could not write preview file: {save_err}")
 
@@ -252,7 +271,7 @@ class EmailService:
         if not config.EMAIL_ENABLED:
             logger.info(
                 f"[MOCK EMAIL] EMAIL_ENABLED=False. Email skipped SMTP for {recipients} | "
-                f"Subject: '{subject}' | Attachments: {len(attachments or [])}"
+                f"From: {resolved_from_email} | Subject: '{subject}' | Attachments: {len(attachments or [])}"
             )
             return {"success": True, "mocked": True, "host": None, "error": None}
 
@@ -262,8 +281,6 @@ class EmailService:
         use_tls = bool(getattr(config, "SMTP_USE_TLS", False))
         tls_verify = bool(getattr(config, "SMTP_TLS_VERIFY", False))
         timeout = int(getattr(config, "SMTP_TIMEOUT", 15) or 15)
-        from_email = (getattr(config, "SMTP_FROM_EMAIL", "") or "paws_notifiy@centralbankofindia.org.in").strip()
-        from_name = (getattr(config, "SMTP_FROM_NAME", "") or "Central Bank of India - Payment Aggregator Portal").strip()
 
         hosts_to_try: List[str] = []
         for h in (smtp_host, fallback_host):
@@ -276,8 +293,8 @@ class EmailService:
             return {"success": False, "mocked": False, "host": None, "error": msg_err}
 
         msg = cls._build_mime_message(
-            from_name=from_name,
-            from_email=from_email,
+            from_name=resolved_from_name,
+            from_email=resolved_from_email,
             recipients=recipients,
             cc_list=cc_list,
             subject=subject,
@@ -292,7 +309,7 @@ class EmailService:
                 cls._dispatch_via_host(
                     target_host=target_host,
                     target_port=smtp_port,
-                    from_email=from_email,
+                    from_email=resolved_from_email,
                     all_recipients=all_recipients,
                     msg=msg,
                     use_tls=use_tls,
@@ -301,7 +318,7 @@ class EmailService:
                 )
                 logger.info(
                     f"[SUCCESS] Email dispatched via SMTP relay ({target_host}:{smtp_port}) "
-                    f"to {recipients} | Subject: '{subject}'"
+                    f"From: {resolved_from_email} -> To: {recipients} | Subject: '{subject}'"
                 )
                 return {"success": True, "mocked": False, "host": target_host, "error": None}
             except Exception as err:
@@ -323,6 +340,8 @@ class EmailService:
         text_content: Optional[str] = None,
         cc_emails: Optional[Union[str, List[str]]] = None,
         attachments: Optional[List[Dict[str, Any]]] = None,
+        from_email: Optional[str] = None,
+        from_name: Optional[str] = None,
     ) -> bool:
         """
         Sends an HTML/text email using configured passwordless SMTP relay settings.
@@ -335,6 +354,8 @@ class EmailService:
             text_content=text_content,
             cc_emails=cc_emails,
             attachments=attachments,
+            from_email=from_email,
+            from_name=from_name,
         )
         return bool(result.get("success"))
 
@@ -348,11 +369,17 @@ class EmailService:
         end_date_str: Optional[str] = None,
         projections: Optional[Any] = None,
         custom_data: Optional[Dict[str, Any]] = None,
+        is_resend: bool = False,
     ) -> bool:
         """
         Dispatches quotation request notification email to a specific Payment Aggregator,
-        including merchant summary and payment channel projections.
+        respecting ENABLE_RFQ_MAIL / ENABLE_RFQ_RESEND_MAIL in backend/.env.
         """
+        flag_name = "ENABLE_RFQ_RESEND_MAIL" if is_resend else "ENABLE_RFQ_MAIL"
+        if not getattr(config, flag_name, True):
+            logger.info(f"[EMAIL DISABLED BY ENV] {flag_name}=False. Skipping RFQ email to '{aggregator_name}'.")
+            return False
+
         if not aggregator_email:
             logger.warning(f"No email address found for aggregator '{aggregator_name}'. Skipping email notification.")
             return False
@@ -377,6 +404,8 @@ class EmailService:
             subject=rendered["subject"],
             html_content=rendered["html_content"],
             text_content=rendered["text_content"],
+            from_email=getattr(config, "MAIL_RFQ_FROM_EMAIL", config.SMTP_FROM_EMAIL),
+            from_name=getattr(config, "MAIL_RFQ_FROM_NAME", config.SMTP_FROM_NAME),
         )
 
     @classmethod
@@ -390,9 +419,13 @@ class EmailService:
         po_docx_bytes: Optional[bytes] = None,
     ) -> bool:
         """
-        Dispatches Purchase Order email to the selected finalized payment aggregator
-        upon final approval by Central Office. No file attachment is attached.
+        Dispatches Quote Accepted / PO Award email to the finalized payment aggregator,
+        respecting ENABLE_QUOTE_ACCEPTED_MAIL in backend/.env.
         """
+        if not getattr(config, "ENABLE_QUOTE_ACCEPTED_MAIL", True):
+            logger.info(f"[EMAIL DISABLED BY ENV] ENABLE_QUOTE_ACCEPTED_MAIL=False. Skipping PO Award email to '{aggregator_name}'.")
+            return False
+
         if not aggregator_email or not aggregator_email.strip():
             logger.warning(f"No email address found for aggregator '{aggregator_name}'. Cannot send PO email.")
             return False
@@ -412,6 +445,8 @@ class EmailService:
             html_content=rendered["html_content"],
             text_content=rendered["text_content"],
             attachments=None,
+            from_email=getattr(config, "MAIL_OUTCOME_FROM_EMAIL", config.SMTP_FROM_EMAIL),
+            from_name=getattr(config, "MAIL_OUTCOME_FROM_NAME", config.SMTP_FROM_NAME),
         )
 
     @classmethod
@@ -423,9 +458,13 @@ class EmailService:
         application: Any,
     ) -> bool:
         """
-        Dispatches a non-selection / regret notification email to an aggregator
-        whose quote was not selected upon Final Approval / PO generation.
+        Dispatches Quote Rejected / non-selection notification email to competing aggregators,
+        respecting ENABLE_QUOTE_REJECTED_MAIL in backend/.env.
         """
+        if not getattr(config, "ENABLE_QUOTE_REJECTED_MAIL", True):
+            logger.info(f"[EMAIL DISABLED BY ENV] ENABLE_QUOTE_REJECTED_MAIL=False. Skipping rejection email to '{aggregator_name}'.")
+            return False
+
         if not aggregator_email or not aggregator_email.strip():
             logger.warning(f"No email address found for non-selected aggregator '{aggregator_name}'. Skipping regret email.")
             return False
@@ -443,6 +482,8 @@ class EmailService:
             subject=rendered["subject"],
             html_content=rendered["html_content"],
             text_content=rendered["text_content"],
+            from_email=getattr(config, "MAIL_OUTCOME_FROM_EMAIL", config.SMTP_FROM_EMAIL),
+            from_name=getattr(config, "MAIL_OUTCOME_FROM_NAME", config.SMTP_FROM_NAME),
         )
 
     @classmethod
@@ -453,10 +494,17 @@ class EmailService:
         email: Union[str, List[str]],
         temp_password: str,
         portal_url: Optional[str] = None,
+        is_reset: bool = False,
     ) -> bool:
         """
-        Dispatches account onboarding credentials email to a newly created aggregator.
+        Dispatches account onboarding / reset credentials email to a Payment Aggregator,
+        respecting ENABLE_AGGREGATOR_ONBOARDING_MAIL / ENABLE_AGGREGATOR_RESET_CREDENTIALS_MAIL.
         """
+        flag_name = "ENABLE_AGGREGATOR_RESET_CREDENTIALS_MAIL" if is_reset else "ENABLE_AGGREGATOR_ONBOARDING_MAIL"
+        if not getattr(config, flag_name, True):
+            logger.info(f"[EMAIL DISABLED BY ENV] {flag_name}=False. Skipping credentials email for '{aggregator_name}'.")
+            return False
+
         if not email:
             logger.warning(f"No email address found for aggregator '{aggregator_name}'. Skipping onboarding email.")
             return False
@@ -476,6 +524,8 @@ class EmailService:
             subject=rendered["subject"],
             html_content=rendered["html_content"],
             text_content=rendered["text_content"],
+            from_email=getattr(config, "MAIL_ONBOARDING_FROM_EMAIL", config.SMTP_FROM_EMAIL),
+            from_name=getattr(config, "MAIL_ONBOARDING_FROM_NAME", config.SMTP_FROM_NAME),
         )
 
     @classmethod
@@ -486,8 +536,13 @@ class EmailService:
         email: str,
     ) -> bool:
         """
-        Dispatches security notification confirming that password was reset.
+        Dispatches security notification confirming password update,
+        respecting ENABLE_AGGREGATOR_PASSWORD_CHANGED_MAIL.
         """
+        if not getattr(config, "ENABLE_AGGREGATOR_PASSWORD_CHANGED_MAIL", True):
+            logger.info(f"[EMAIL DISABLED BY ENV] ENABLE_AGGREGATOR_PASSWORD_CHANGED_MAIL=False. Skipping confirmation for '{aggregator_name}'.")
+            return False
+
         if not email or not email.strip():
             return False
 
@@ -502,6 +557,8 @@ class EmailService:
             subject=rendered["subject"],
             html_content=rendered["html_content"],
             text_content=rendered["text_content"],
+            from_email=config.SMTP_FROM_EMAIL,
+            from_name=config.SMTP_FROM_NAME,
         )
 
     @classmethod
@@ -514,8 +571,13 @@ class EmailService:
         sum_of_rate: Optional[float] = None,
     ) -> bool:
         """
-        Dispatches acknowledgement email to the aggregator confirming quote submission.
+        Dispatches acknowledgement email to the aggregator confirming quote submission,
+        respecting ENABLE_QUOTE_SUBMITTED_ACK_MAIL.
         """
+        if not getattr(config, "ENABLE_QUOTE_SUBMITTED_ACK_MAIL", True):
+            logger.info(f"[EMAIL DISABLED BY ENV] ENABLE_QUOTE_SUBMITTED_ACK_MAIL=False. Skipping submission ack for '{aggregator_name}'.")
+            return False
+
         if not email or not email.strip():
             return False
 
@@ -531,4 +593,6 @@ class EmailService:
             subject=rendered["subject"],
             html_content=rendered["html_content"],
             text_content=rendered["text_content"],
+            from_email=config.SMTP_FROM_EMAIL,
+            from_name=config.SMTP_FROM_NAME,
         )

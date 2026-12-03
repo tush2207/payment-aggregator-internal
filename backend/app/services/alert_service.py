@@ -131,13 +131,16 @@ class AlertService:
         if not getattr(config, "SYSTEM_ALERTS_ENABLED", False):
             return {"sent": False, "reason": "SYSTEM_ALERTS_DISABLED"}
 
+        norm_type = (incident_type or "APP_CRASH").upper().strip()
+        if norm_type != "DB_RECOVERED" and not getattr(config, "ENABLE_SYSTEM_DOWN_ALERT_MAIL", True):
+            return {"sent": False, "reason": "SYSTEM_DOWN_ALERT_MAIL_DISABLED"}
+
         recipients = list(getattr(config, "ALERT_RECIPIENT_EMAILS", []) or [])
         cc_list = list(getattr(config, "ALERT_CC_EMAILS", []) or [])
         if not recipients:
             logger.warning("Alert skipped: ALERT_RECIPIENT_EMAILS is empty in configuration.")
             return {"sent": False, "reason": "NO_RECIPIENTS"}
 
-        norm_type = (incident_type or "APP_CRASH").upper().strip()
         incident_key = f"{norm_type}:{component}"
 
         if not cls._should_dispatch(incident_key, bypass_cooldown=bypass_cooldown):
@@ -156,6 +159,9 @@ class AlertService:
             portal_url=getattr(config, "PORTAL_BASE_URL", "http://localhost:5173"),
         )
 
+        alert_from_email = getattr(config, "MAIL_ALERT_FROM_EMAIL", config.SMTP_FROM_EMAIL)
+        alert_from_name = getattr(config, "MAIL_ALERT_FROM_NAME", config.SMTP_FROM_NAME)
+
         def _dispatch() -> bool:
             try:
                 ok = EmailService.send_email(
@@ -164,6 +170,8 @@ class AlertService:
                     subject=rendered["subject"],
                     html_content=rendered["html_content"],
                     text_content=rendered["text_content"],
+                    from_email=alert_from_email,
+                    from_name=alert_from_name,
                 )
                 if ok:
                     logger.info(f"Incident alert dispatched cleanly [{incident_key}] -> {recipients}")

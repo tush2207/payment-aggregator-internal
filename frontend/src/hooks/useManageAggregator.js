@@ -2,8 +2,14 @@ import { useState, useMemo, useCallback } from 'react';
 import useAggregatorDetails from '&src/hooks/useAggregatorDetails';
 import useStatusWiseAlert from '&src/components/feedback/ToastNotifications/useStatusWiseAlert';
 import manageAggregatorServices from '&src/services/manageAggregator';
-import { isUserAdmin } from '&src/utils';
+import { isUserAdmin, isUserReadOnly } from '&src/utils';
 import { exportAggregatorsToExcel } from '&src/utils/excelExport';
+
+const extractApiError = (err, fallback) =>
+  err?.response?.data?.detail ||
+  err?.response?.data?.message ||
+  err?.message ||
+  fallback;
 
 /**
  * Custom hook encapsulating all business logic, API mutations, Excel exports,
@@ -31,7 +37,7 @@ export default function useManageAggregator() {
   const [page, setPage] = useState(1);
   const [rowsPerPage, setRowsPerPage] = useState(10);
 
-  // Admin user verification
+  // Admin user verification (read-only users cannot perform mutations)
   const userDetails = useMemo(() => {
     try {
       return JSON.parse(sessionStorage.getItem('userDetails') || '{}');
@@ -40,7 +46,10 @@ export default function useManageAggregator() {
     }
   }, []);
 
-  const isAdmin = useMemo(() => isUserAdmin(userDetails), [userDetails]);
+  const isAdmin = useMemo(
+    () => isUserAdmin(userDetails) && !isUserReadOnly(userDetails),
+    [userDetails]
+  );
 
   const handleOpen = useCallback(() => {
     setAggregatorData(null);
@@ -83,7 +92,7 @@ export default function useManageAggregator() {
       successNotification('Payment Aggregator partner deleted successfully');
       fetchAllAggregators();
     } catch (err) {
-      errorNotification(err?.response?.data?.message || 'Failed to delete aggregator');
+      errorNotification(extractApiError(err, 'Failed to delete aggregator'));
     } finally {
       setConfirmDialogOpen(false);
       setAggregatorData(null);
@@ -110,25 +119,45 @@ export default function useManageAggregator() {
       fetchAllAggregators();
     } catch (err) {
       console.error('[STATUS TOGGLE ERROR]', err);
-      errorNotification(err?.response?.data?.message || err?.message || 'Failed to update aggregator status');
+      errorNotification(extractApiError(err, 'Failed to update aggregator status'));
     }
   }, [fetchAllAggregators, errorNotification, successNotification]);
 
   const handleSendCredentials = useCallback(async (row) => {
+    if (!row?.aggregatorId) {
+      errorNotification('Invalid aggregator record selected.');
+      return;
+    }
     try {
-      await manageAggregatorServices.sendCredentialsEmail(row.aggregatorId);
-      successNotification(`Onboarding credentials emailed successfully to ${row.email || row.aggregatorName}`);
+      const res = await manageAggregatorServices.sendCredentialsEmail(row.aggregatorId);
+      const data = res?.data;
+      if (data?.emailSkipped) {
+        successNotification(data.message || 'Temporary password generated (email dispatch disabled in .env).');
+      } else {
+        successNotification(data?.message || `Onboarding credentials emailed successfully to ${row.email || row.aggregatorName}`);
+      }
     } catch (err) {
-      errorNotification(err?.response?.data?.message || 'Failed to dispatch onboarding credentials email');
+      console.error('[SEND CREDENTIALS ERROR]', err);
+      errorNotification(extractApiError(err, 'Failed to dispatch onboarding credentials email'));
     }
   }, [errorNotification, successNotification]);
 
   const handleResetPassword = useCallback(async (row) => {
+    if (!row?.aggregatorId) {
+      errorNotification('Invalid aggregator record selected.');
+      return;
+    }
     try {
-      await manageAggregatorServices.resetPasswordEmail(row.aggregatorId);
-      successNotification(`Temporary password generated and emailed to ${row.email || row.aggregatorName}`);
+      const res = await manageAggregatorServices.resetPasswordEmail(row.aggregatorId);
+      const data = res?.data;
+      if (data?.emailSkipped) {
+        successNotification(data.message || 'Temporary password generated (email dispatch disabled in .env).');
+      } else {
+        successNotification(data?.message || `Temporary password generated and emailed to ${row.email || row.aggregatorName}`);
+      }
     } catch (err) {
-      errorNotification(err?.response?.data?.message || 'Failed to reset aggregator password');
+      console.error('[RESET PASSWORD ERROR]', err);
+      errorNotification(extractApiError(err, 'Failed to reset aggregator password'));
     }
   }, [errorNotification, successNotification]);
 

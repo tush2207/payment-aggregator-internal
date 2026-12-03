@@ -113,11 +113,20 @@ export default function RoleBasedStepper({
     userRole = sessionStorage.getItem('role') || 'CO';
   }
 
-  // Filter steps based on role mapping
+  // Preserve canonical stageIndex (0-6) on every step before any role filtering
   const filteredSteps = useMemo(() => {
     if (!steps || steps.length === 0) return [];
 
-    return steps.filter((step) => {
+    const indexedSteps = steps.map((step, origIdx) => ({
+      ...step,
+      stageIndex: step.stageIndex ?? origIdx,
+    }));
+
+    // In Dashboard interactiveFilter mode, always show all 7 pipeline stages
+    // so stageCounts and filtering align cleanly for every user role.
+    if (interactiveFilter) return indexedSteps;
+
+    return indexedSteps.filter((step) => {
       if (!step.role) return true;
 
       const roleUpper = step.role.toUpperCase();
@@ -138,7 +147,7 @@ export default function RoleBasedStepper({
       }
       return true; // CO and Super Admin see all stages
     });
-  }, [steps, userRole]);
+  }, [steps, userRole, interactiveFilter]);
 
   // Determine if entire workflow is fully completed
   const isAllCompleted = useMemo(() => {
@@ -154,24 +163,25 @@ export default function RoleBasedStepper({
     return firstIncomplete === -1 ? 0 : firstIncomplete;
   }, [isAllCompleted, filteredSteps]);
 
-  // Handler for clicking a step
-  const handleStepClick = (idx, step) => {
+  // Handler for clicking a step (always passes canonical stageIndex)
+  const handleStepClick = (stageIdx, step) => {
     if (interactiveFilter && onStepClick) {
-      onStepClick(idx, step);
+      onStepClick(stageIdx, step);
     }
   };
 
   // Render individual step node
   const renderStepLabel = (step, idx) => {
+    const stepStageIdx = step.stageIndex ?? idx;
     const isCompleted = isAllCompleted || Boolean(step.status);
     const isCurrentStep = !isAllCompleted && idx === currentActiveStepIndex;
     const isPendingStep = !isAllCompleted && !isCompleted && !isCurrentStep;
-    const isFilterSelected = interactiveFilter && selectedStepIndex === idx;
-    const count = stepCounts && stepCounts[idx] !== undefined ? stepCounts[idx] : null;
+    const isFilterSelected = interactiveFilter && selectedStepIndex === stepStageIdx;
+    const count = stepCounts && stepCounts[stepStageIdx] !== undefined ? stepCounts[stepStageIdx] : null;
 
     const labelContent = (
       <Box
-        onClick={() => handleStepClick(idx, step)}
+        onClick={() => handleStepClick(stepStageIdx, step)}
         sx={{
           display: 'flex',
           flexDirection: 'column',

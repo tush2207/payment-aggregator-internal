@@ -25,6 +25,7 @@ from app.core.aggregator_security import (
     create_aggregator_access_token,
     decode_aggregator_token
 )
+from app.core import config
 from app.services.email_service import EmailService, snapshot_application
 from app.api.routes.notifications import create_notification
 
@@ -291,16 +292,17 @@ def reset_aggregator_password(
         ipAddress=client_ip
     )
 
-    # Dispatch security confirmation email
-    try:
-        background_tasks.add_task(
-            EmailService.send_password_reset_confirmation_email,
-            aggregator_name=current_aggregator.aggregatorName,
-            contact_person=current_aggregator.contactPersonName,
-            email=current_aggregator.email
-        )
-    except Exception as e:
-        logger.warning(f"Failed to queue password reset confirmation email: {e}")
+    # Dispatch security confirmation email (respecting ENABLE_AGGREGATOR_PASSWORD_CHANGED_MAIL)
+    if getattr(config, "ENABLE_AGGREGATOR_PASSWORD_CHANGED_MAIL", True):
+        try:
+            background_tasks.add_task(
+                EmailService.send_password_reset_confirmation_email,
+                aggregator_name=current_aggregator.aggregatorName,
+                contact_person=current_aggregator.contactPersonName,
+                email=current_aggregator.email
+            )
+        except Exception as e:
+            logger.warning(f"Failed to queue password reset confirmation email: {e}")
 
     # Issue fresh token with must_reset_password = False
     new_token = create_aggregator_access_token(
@@ -645,19 +647,20 @@ def submit_quote(
     except Exception as e:
         logger.warning(f"Failed to create CO notification: {e}")
 
-    # 5. Dispatch confirmation email to Aggregator in background (use detached snapshot)
-    try:
-        app_snapshot = snapshot_application(app)
-        background_tasks.add_task(
-            EmailService.send_quote_submitted_confirmation_email,
-            aggregator_name=agg_name,
-            contact_person=current_aggregator.contactPersonName,
-            email=current_aggregator.email,
-            application=app_snapshot,
-            sum_of_rate=payload.sumOfRate
-        )
-    except Exception as e:
-        logger.warning(f"Failed to queue quote confirmation email: {e}")
+    # 5. Dispatch confirmation email to Aggregator in background (respecting ENABLE_QUOTE_SUBMITTED_ACK_MAIL)
+    if getattr(config, "ENABLE_QUOTE_SUBMITTED_ACK_MAIL", True):
+        try:
+            app_snapshot = snapshot_application(app)
+            background_tasks.add_task(
+                EmailService.send_quote_submitted_confirmation_email,
+                aggregator_name=agg_name,
+                contact_person=current_aggregator.contactPersonName,
+                email=current_aggregator.email,
+                application=app_snapshot,
+                sum_of_rate=payload.sumOfRate
+            )
+        except Exception as e:
+            logger.warning(f"Failed to queue quote confirmation email: {e}")
 
     db.commit()
     db.refresh(pa)

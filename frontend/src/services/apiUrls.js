@@ -19,10 +19,11 @@ const ApiUrls = {
   GET_LOCATION_HIERARCHY: '/applications/locations/hierarchy',
 
   // ---------------- Applications ----------------
-  GET_ALL_APPLICATIONS: (zoneId, page, search, status, category, createdAt, financialYear, month, startDate, endDate, pageSize, branchId, regionId, exportType, userRole) => {
+  GET_ALL_APPLICATIONS: (zoneId, page, search, status, category, createdAt, financialYear, month, startDate, endDate, pageSize, branchId, regionId, exportType, userRole, stage) => {
     const safeZoneId = (zoneId === '0' || zoneId === 0 || !zoneId || zoneId === 'undefined' || zoneId === 'null') ? '00000' : zoneId;
     const params = new URLSearchParams();
     if (status && status !== 'all' && status !== 'ALL') params.append('status', status);
+    if (stage !== null && stage !== undefined && stage !== '') params.append('stage', String(stage));
     if (search && search.trim()) params.append('search', search.trim());
     if (createdAt) params.append('createdAt', createdAt);
     if (financialYear && financialYear !== 'all' && financialYear !== 'ALL') params.append('financialYear', financialYear);

@@ -3,9 +3,9 @@ import { getMethod, postMethod, putMethod, deleteMethod } from '&src/services/ax
 
 const applicationServices = {
   //  Get all applications
-  getAllApplications: async ({ zoneId, page, search, status, category, createdAt, financialYear, month, startDate, endDate, pageSize, branchId, regionId, exportType, userRole, config } = {}) => {
+  getAllApplications: async ({ zoneId, page, search, status, stage, category, createdAt, financialYear, month, startDate, endDate, pageSize, branchId, regionId, exportType, userRole, config } = {}) => {
     try {
-      const response = await getMethod(ApiUrls.GET_ALL_APPLICATIONS(zoneId, page, search, status, category, createdAt, financialYear, month, startDate, endDate, pageSize, branchId, regionId, exportType, userRole), config);
+      const response = await getMethod(ApiUrls.GET_ALL_APPLICATIONS(zoneId, page, search, status, category, createdAt, financialYear, month, startDate, endDate, pageSize, branchId, regionId, exportType, userRole, stage), config);
 
       if (response && response.data) {
         const mapApp = (app) => {
@@ -166,13 +166,15 @@ const applicationServices = {
       if (params.zoneId) queryParams.append('zoneId', params.zoneId);
       if (params.branchId) queryParams.append('branchId', params.branchId);
       if (params.regionId) queryParams.append('regionId', params.regionId);
-      if (params.financialYear) queryParams.append('financialYear', params.financialYear);
-      if (params.month) queryParams.append('month', params.month);
+      if (params.userRole) queryParams.append('userRole', params.userRole);
+      if (params.financialYear && params.financialYear !== 'all') queryParams.append('financialYear', params.financialYear);
+      if (params.month !== undefined && params.month !== null && params.month !== 'all') queryParams.append('month', params.month);
       if (params.startDate) queryParams.append('startDate', params.startDate);
       if (params.endDate) queryParams.append('endDate', params.endDate);
-      if (params.search) queryParams.append('search', params.search);
+      if (params.search && params.search.trim()) queryParams.append('search', params.search.trim());
 
-      const url = `${ApiUrls.GET_STAGE_METRICS}?${queryParams.toString()}`;
+      const q = queryParams.toString();
+      const url = q ? `${ApiUrls.GET_STAGE_METRICS}?${q}` : ApiUrls.GET_STAGE_METRICS;
       return await getMethod(url, config);
     } catch (error) {
       console.error('Error in getStageMetrics:', error);

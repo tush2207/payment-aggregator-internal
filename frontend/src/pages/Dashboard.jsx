@@ -73,6 +73,7 @@ export default function Dashboard() {
   });
 
   const [totalRecords, setTotalRecords] = useState(0);
+  const [stageMetrics, setStageMetrics] = useState(null);
 
   const { successNotification, errorNotification } = useStatusWiseAlert();
   const userRole = useSelector(selectUserRole) || sessionStorage.getItem('role') || 'BO';
@@ -88,50 +89,78 @@ export default function Dashboard() {
 
   const dialogOpen = useSelector(selectDialogOpen);
 
+  const getRoleScopeParams = useCallback(() => {
+    const branchVal = userDetails.branchId ?? userDetails.branchCode ?? userDetails.Locationid ?? userDetails.LocationId ?? userDetails.solId;
+    const regionVal = userDetails.regionId ?? userDetails.RegionId ?? userDetails.regionCode ?? userDetails.RegionCode;
+    const zoneVal = userDetails.zoneId ?? userDetails.ZoneId ?? userDetails.zoneCode ?? userDetails.ZoneCode;
+
+    let filterby = '00000';
+    let reqBranchId = undefined;
+    let reqRegionId = undefined;
+
+    if (userRole === 'BO') {
+      reqBranchId = branchVal;
+    } else if (userRole === 'RO') {
+      reqRegionId = regionVal;
+    } else if (userRole === 'ZO') {
+      filterby = (zoneVal && zoneVal !== '0' && zoneVal !== 0) ? zoneVal : '00000';
+    }
+
+    return {
+      zoneId: filterby,
+      branchId: reqBranchId,
+      regionId: reqRegionId,
+      userRole,
+    };
+  }, [userRole, userDetails]);
+
   const fetchApplicationsData = useCallback(async () => {
     setLoading(true);
     try {
-      const branchVal = userDetails.branchId ?? userDetails.branchCode ?? userDetails.Locationid ?? userDetails.LocationId ?? userDetails.solId;
-      const regionVal = userDetails.regionId ?? userDetails.RegionId ?? userDetails.regionCode ?? userDetails.RegionCode;
-      const zoneVal = userDetails.zoneId ?? userDetails.ZoneId ?? userDetails.zoneCode ?? userDetails.ZoneCode;
+      const scope = getRoleScopeParams();
+      const [appsResult, metricsResult] = await Promise.allSettled([
+        applicationServices.getAllApplications({
+          ...scope,
+          page: filters.page,
+          pageSize: filters.rowsPerPage,
+          search: filters.search,
+          status: selectedKpiFilter !== 'ALL' ? selectedKpiFilter : 'all',
+          stage: selectedStageIndex,
+          createdAt: '',
+          financialYear: filters.financialYear,
+          month: filters.selectedMonth,
+          startDate: filters.startDate,
+          endDate: filters.endDate,
+        }),
+        applicationServices.getStageMetrics({
+          ...scope,
+          search: filters.search,
+          financialYear: filters.financialYear,
+          month: filters.selectedMonth,
+          startDate: filters.startDate,
+          endDate: filters.endDate,
+        }),
+      ]);
 
-      let filterby = '00000';
-      let reqBranchId = undefined;
-      let reqRegionId = undefined;
-
-      if (userRole === 'BO') {
-        reqBranchId = branchVal;
-      } else if (userRole === 'RO') {
-        reqRegionId = regionVal;
-      } else if (userRole === 'ZO') {
-        filterby = (zoneVal && zoneVal !== '0' && zoneVal !== 0) ? zoneVal : '00000';
-      } else {
-        filterby = '00000';
-      }
-
-      const response = await applicationServices.getAllApplications({
-        zoneId: filterby,
-        page: filters.page,
-        pageSize: filters.rowsPerPage,
-        search: filters.search,
-        status: 'all',
-        createdAt: '',
-        financialYear: filters.financialYear,
-        month: filters.selectedMonth,
-        startDate: filters.startDate,
-        endDate: filters.endDate,
-        branchId: reqBranchId,
-        regionId: reqRegionId,
-        userRole: userRole,
-      });
-
-      if (response && response.data) {
-        const appList = response.data.data || response.data || [];
+      if (appsResult.status === 'fulfilled' && appsResult.value?.data) {
+        const payload = appsResult.value.data;
+        const appList = payload.data || payload || [];
         setApplications(Array.isArray(appList) ? appList : []);
-        setTotalRecords(response.data.totalRecords || (Array.isArray(appList) ? appList.length : 0));
+        setTotalRecords(
+          typeof payload.totalRecords === 'number'
+            ? payload.totalRecords
+            : (Array.isArray(appList) ? appList.length : 0)
+        );
       } else {
+        if (appsResult.status === 'rejected') {
+          console.error('Failed to fetch applications:', appsResult.reason);
+        }
         setApplications([]);
         setTotalRecords(0);
+      }
+
+      if (metricsResult.status === 'fulfilled' && metricsResult.value?.data) {
+        setStageMetrics(metricsResult.value.data);
       }
     } catch (err) {
       console.error('Failed to fetch applications:', err);
@@ -141,7 +170,7 @@ export default function Dashboard() {
       setLoading(false);
     }
   }, [
-    userRole,
+    getRoleScopeParams,
     filters.page,
     filters.rowsPerPage,
     filters.search,
@@ -149,7 +178,8 @@ export default function Dashboard() {
     filters.selectedMonth,
     filters.startDate,
     filters.endDate,
-    userDetails,
+    selectedStageIndex,
+    selectedKpiFilter,
   ]);
 
   useEffect(() => {
@@ -163,30 +193,36 @@ export default function Dashboard() {
     if (!openAppId) return;
     setSelectedKpiFilter('ALL');
     setSelectedStageIndex(null);
-    setFilters((prev) => ({ ...prev, search: '' }));
+    setFilters((prev) => ({ ...prev, search: '', page: 1 }));
   }, [openAppId]);
 
-  const handleApplicationCreatedOrUpdated = useCallback(async (createdOrUpdatedData) => {
+  const handleApplicationCreatedOrUpdated = useCallback(async () => {
     setSelectedKpiFilter('ALL');
     setSelectedStageIndex(null);
     setFilters((prev) => ({ ...prev, search: '', page: 1 }));
     await fetchApplicationsData();
   }, [fetchApplicationsData]);
 
-  // Helper to determine the EXACT active workflow stage index (0-6) of an application
+  // Helper matching backend _classify_application_stage (0-6, or -1 if rejected)
   const getApplicationActiveStage = (app) => {
     if (!app) return 0;
-    if (app.isFinalApproved) return 6; // Step 7: Final Approval
-    if (app.isQuoteAcceptRO) return 5; // Step 6: Customer Acceptance
-    if (app.isQuoteReviewCO || app.isMarkUpAddedCO) return 4; // Step 5: Quote Analysis
-    if (app.isQuoteAddedPA || app.isAggregatorAdded) return 3; // Step 4: Quote Submission
-    if (app.isReviewByCO) return 2; // Step 3: CO Review
-    if (app.isReviewByRO || app.isReviewByZO) return 1; // Step 2: RO / ZO Review
+    const statusStr = String(app.status || '').toLowerCase().trim();
+    const isRejected = statusStr.includes('reject') || Boolean(app.reasonOfRejection && String(app.reasonOfRejection).trim()) || Boolean(app.rejectedDate);
+    if (isRejected) return -1;
+    if (app.isFinalApproved || ['finalapproved', 'approved', 'completed', 'finalapproval'].includes(statusStr)) return 6; // Step 7: Final Approval
+    if (app.isQuoteAcceptRO || statusStr === 'quoteaccepted') return 5; // Step 6: Customer Acceptance
+    if (app.isQuoteReviewCO || app.isMarkUpAddedCO || ['reviewquote', 'markupadded'].includes(statusStr)) return 4; // Step 5: Quote Analysis
+    if (app.isQuoteAddedPA || app.isAggregatorAdded || ['quotesubmitted', 'quoterequested'].includes(statusStr)) return 3; // Step 4: Quote Submission
+    if (app.isReviewByCO || ['approvedbyco', 'sendtoaggregators'].includes(statusStr)) return 2; // Step 3: CO Review
+    if (app.isReviewByRO || app.isReviewByZO || ['approvedbyro', 'approvedbyzo'].includes(statusStr)) return 1; // Step 2: RO / ZO Review
     return 0; // Step 1: Application Submission
   };
 
-  // Compute live stage counts for the 7 steps in the workflow based on active stage
+  // Compute live stage counts across ALL pages (using backend stageMetrics when available)
   const stageCounts = useMemo(() => {
+    if (Array.isArray(stageMetrics?.stageCounts) && stageMetrics.stageCounts.length === 7) {
+      return stageMetrics.stageCounts;
+    }
     const counts = [0, 0, 0, 0, 0, 0, 0];
     applications.forEach((app) => {
       const stageIdx = getApplicationActiveStage(app);
@@ -195,12 +231,24 @@ export default function Dashboard() {
       }
     });
     return counts;
-  }, [applications]);
+  }, [stageMetrics, applications]);
 
   const isReadOnlyUser = isUserReadOnly(userDetails);
 
-  // Compute live KPI analytics for 6 statuses
+  // Compute live KPI analytics across ALL pages (using backend stageMetrics when available)
   const kpiStats = useMemo(() => {
+    if (stageMetrics && (stageMetrics.kpis || typeof stageMetrics.total === 'number')) {
+      const k = stageMetrics.kpis || stageMetrics;
+      return {
+        total: k.total ?? stageMetrics.total ?? 0,
+        pending: k.pending ?? stageMetrics.pending ?? 0,
+        inProgress: k.inProgress ?? stageMetrics.inProgress ?? 0,
+        approved: k.approved ?? stageMetrics.approved ?? 0,
+        rejected: k.rejected ?? stageMetrics.rejected ?? 0,
+        query: k.query ?? stageMetrics.query ?? 0,
+      };
+    }
+
     let pending = 0;
     let inProgress = 0;
     let approved = 0;
@@ -209,9 +257,10 @@ export default function Dashboard() {
 
     applications.forEach((app) => {
       const statusStr = String(app.status || '').toLowerCase();
-      const isRej = statusStr.includes('reject') || Boolean(app.reasonOfRejection) || Boolean(app.rejectedDate);
-      const isAppr = !isRej && (Boolean(app.isFinalApproved) || ['finalapproved', 'approved', 'completed'].includes(statusStr));
-      const isQry = !isRej && (statusStr.includes('query') || statusStr === 'query');
+      const stage = getApplicationActiveStage(app);
+      const isRej = stage === -1;
+      const isAppr = !isRej && stage === 6;
+      const isQry = !isRej && statusStr.includes('query');
 
       if (isRej) {
         rejected++;
@@ -220,7 +269,7 @@ export default function Dashboard() {
       } else if (isQry) {
         query++;
         inProgress++;
-      } else if (app.isReviewByCO || app.isAggregatorAdded || app.isQuoteAddedPA || app.isMarkUpAddedCO || app.isQuoteReviewCO || app.isQuoteAcceptRO) {
+      } else if (stage >= 2) {
         inProgress++;
       } else {
         pending++;
@@ -235,13 +284,13 @@ export default function Dashboard() {
       rejected,
       query,
     };
-  }, [applications, totalRecords]);
+  }, [stageMetrics, applications, totalRecords]);
 
-  // Filter applications if a KPI card, Stage Stepper, or search query is selected
+  // Filter applications (defensive client-side match in sync with server-side filtering)
   const displayedApplications = useMemo(() => {
     let list = applications;
 
-    // 0. Search Filter (instant multi-identifier search)
+    // 0. Search Filter
     if (filters.search && filters.search.trim()) {
       const s = filters.search.trim().toLowerCase();
       list = list.filter((app) => {
@@ -278,37 +327,30 @@ export default function Dashboard() {
       });
     }
 
-    // 1. Stage Stepper Filter (if user clicked a step in the pipeline)
+    // 1. Stage Stepper Filter
     if (selectedStageIndex !== null) {
       list = list.filter((app) => getApplicationActiveStage(app) === selectedStageIndex);
     }
 
-    // 2. KPI Filter (if user clicked a KPI card)
+    // 2. KPI Filter
     if (selectedKpiFilter === 'PENDING') {
       list = list.filter((app) => {
         const s = String(app.status || '').toLowerCase();
-        const isRej = s.includes('reject') || Boolean(app.reasonOfRejection);
-        return !isRej && !app.isFinalApproved && !app.isReviewByCO && !app.isAggregatorAdded && !app.isQuoteAddedPA && !app.isMarkUpAddedCO && !app.isQuoteAcceptRO;
+        const stage = getApplicationActiveStage(app);
+        return stage !== -1 && stage < 2 && !s.includes('query');
       });
     } else if (selectedKpiFilter === 'IN_PROGRESS') {
       list = list.filter((app) => {
         const s = String(app.status || '').toLowerCase();
-        const isRej = s.includes('reject') || Boolean(app.reasonOfRejection);
-        return !isRej && !app.isFinalApproved && (app.isReviewByCO || app.isAggregatorAdded || app.isQuoteAddedPA || app.isMarkUpAddedCO || app.isQuoteAcceptRO || s.includes('query'));
+        const stage = getApplicationActiveStage(app);
+        return stage !== -1 && stage !== 6 && (stage >= 2 || s.includes('query'));
       });
     } else if (selectedKpiFilter === 'APPROVED') {
-      list = list.filter((app) => {
-        const s = String(app.status || '').toLowerCase();
-        const isRej = s.includes('reject') || Boolean(app.reasonOfRejection);
-        return !isRej && (Boolean(app.isFinalApproved) || ['finalapproved', 'approved', 'completed'].includes(s));
-      });
+      list = list.filter((app) => getApplicationActiveStage(app) === 6);
     } else if (selectedKpiFilter === 'REJECTED') {
-      list = list.filter((app) => {
-        const s = String(app.status || '').toLowerCase();
-        return s.includes('reject') || Boolean(app.reasonOfRejection) || Boolean(app.rejectedDate);
-      });
+      list = list.filter((app) => getApplicationActiveStage(app) === -1);
     } else if (selectedKpiFilter === 'QUERY') {
-      list = list.filter((app) => String(app.status || '').toLowerCase().includes('query'));
+      list = list.filter((app) => getApplicationActiveStage(app) !== -1 && String(app.status || '').toLowerCase().includes('query'));
     }
 
     return [...list].sort((a, b) => {
@@ -319,22 +361,21 @@ export default function Dashboard() {
     });
   }, [applications, selectedStageIndex, selectedKpiFilter, filters.search]);
 
-  const recentThreeApplications = useMemo(() => {
-    return displayedApplications.slice(0, 3);
-  }, [displayedApplications]);
-
-  const handleStageStepClick = (step, index) => {
-    if (index === null) {
+  // RoleBasedStepper invokes onStepClick(stageIndex, step)
+  const handleStageStepClick = (index, _step) => {
+    if (index === null || index === undefined) {
       setSelectedStageIndex(null);
     } else {
       setSelectedStageIndex((prev) => (prev === index ? null : index));
       setSelectedKpiFilter('ALL');
     }
+    setFilters((prev) => ({ ...prev, page: 1 }));
   };
 
   const handleKpiCardClick = (id) => {
     setSelectedKpiFilter((prev) => (prev === id ? 'ALL' : id));
     setSelectedStageIndex(null);
+    setFilters((prev) => ({ ...prev, page: 1 }));
   };
 
   const handleOpen = () => {
@@ -350,10 +391,6 @@ export default function Dashboard() {
     }
     setFilters((prev) => ({ ...prev, ...newFilters }));
   }, []);
-
-  const handleClearStageFilter = () => {
-    setSelectedStageIndex(null);
-  };
 
   const handleClose = () => {
     setApplicationData(null);
@@ -408,9 +445,26 @@ export default function Dashboard() {
   const handleExportExcel = async () => {
     setLoading(true);
     try {
-      const recordsToExport = displayedApplications && displayedApplications.length > 0
-        ? displayedApplications
-        : applications;
+      let recordsToExport = displayedApplications;
+
+      // If paginated across multiple pages, fetch the complete filtered list for export
+      if (totalRecords > (displayedApplications?.length || 0)) {
+        const scope = getRoleScopeParams();
+        const fullRes = await applicationServices.getAllApplications({
+          ...scope,
+          search: filters.search,
+          status: selectedKpiFilter !== 'ALL' ? selectedKpiFilter : 'all',
+          stage: selectedStageIndex,
+          financialYear: filters.financialYear,
+          month: filters.selectedMonth,
+          startDate: filters.startDate,
+          endDate: filters.endDate,
+        });
+        const fullList = fullRes?.data?.data || fullRes?.data || [];
+        if (Array.isArray(fullList) && fullList.length > 0) {
+          recordsToExport = fullList;
+        }
+      }
 
       if (!recordsToExport || recordsToExport.length === 0) {
         errorNotification('No application records available to export.');

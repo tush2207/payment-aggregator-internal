@@ -28,6 +28,23 @@ def _record_db_failure():
     _DB_BREAKER["last_failed"] = time.time()
 
 
+def _acquire_employee_session(session_factory):
+    """Attempt to open an employee directory session and verify connectivity before yielding."""
+    db = None
+    try:
+        db = session_factory()
+        db.execute(text("SELECT 1"))
+        return db
+    except Exception:
+        _record_db_failure()
+        if db is not None:
+            try:
+                db.close()
+            except Exception:
+                pass
+        return None
+
+
 def get_employee_db():
     """
     Yields a database session configured for Employee Directory queries.
@@ -35,63 +52,34 @@ def get_employee_db():
       1. MySQL (if MYSQL_CONNECTION_STRING is provided and active)
       2. MSSQL (if MSSQL_CONNECTION_STRING is provided and active)
       3. Primary DB (Oracle or local SQLite where employees table resides)
+
+    Connection fallback completes before the single `yield db` so downstream
+    HTTPException/application errors never hit a second yield or trip the DB breaker.
     """
     now = time.time()
     skip_mysql = _DB_BREAKER["tripped"] and (now - _DB_BREAKER["last_failed"] < _DB_BREAKER["cooldown_seconds"])
 
+    db = None
     # 1. Try MySQL session if active and not in cooldown
     if MySQLSessionLocal is not None and not skip_mysql:
-        db = None
-        try:
-            db = MySQLSessionLocal()
-            db.execute(text("SELECT 1"))
-            yield db
-            return
-        except Exception as e:
-            _record_db_failure()
-            if db is not None:
-                try:
-                    db.close()
-                except Exception:
-                    pass
-        finally:
-            if db is not None:
-                try:
-                    db.close()
-                except Exception:
-                    pass
+        db = _acquire_employee_session(MySQLSessionLocal)
 
     # 2. Try MSSQL session if configured
-    if MSSQLSessionLocal is not None and not getattr(config, "DEV_MODE", False):
-        db = None
-        try:
-            db = MSSQLSessionLocal()
-            db.execute(text("SELECT 1"))
-            yield db
-            return
-        except Exception as e:
-            _record_db_failure()
-            if db is not None:
-                try:
-                    db.close()
-                except Exception:
-                    pass
-        finally:
-            if db is not None:
-                try:
-                    db.close()
-                except Exception:
-                    pass
+    if db is None and MSSQLSessionLocal is not None and not getattr(config, "DEV_MODE", False):
+        db = _acquire_employee_session(MSSQLSessionLocal)
 
     # 3. Fallback to Primary DB session (SQLite paws.db in DEV / Oracle in PROD)
-    db = SessionLocal()
+    if db is None and SessionLocal is not None:
+        db = SessionLocal()
+
     try:
         yield db
     finally:
-        try:
-            db.close()
-        except Exception:
-            pass
+        if db is not None:
+            try:
+                db.close()
+            except Exception:
+                pass
 
 
 # Backward compatibility alias
@@ -145,7 +133,86 @@ def authenticate_user(credentials: HTTPBasicCredentials = Depends(security)):
     return credentials.username
 
 
+def _resolve_effective_role(user: Any, override_role: Optional[str] = None) -> str:
+    """Resolve canonical portal role matching auth_service and users routes."""
+    if override_role:
+        normalized = str(override_role).upper().strip()
+        if normalized:
+            return "CO" if normalized == "DO" else normalized
+
+    raw_role = str(
+        getattr(user, "LocationType", "")
+        or getattr(user, "location_type", "")
+        or getattr(user, "role", "")
+        or ""
+    ).upper().strip()
+    dept_cd = str(getattr(user, "deptCd", "") or getattr(user, "dept_cd", "") or "").strip()
+    co_dept = str(getattr(config, "CENTRAL_OFFICE_DEPARTMENT_CODE", "CO08646")).strip()
+
+    if co_dept and dept_cd == co_dept:
+        return "CO"
+    if raw_role == "DO":
+        return "CO"
+    return raw_role or "CO"
+
+
+def _build_user_principal(user: Any, override_role: Optional[str] = None):
+    """Build a session-independent user snapshot for caching and route dependencies."""
+    from types import SimpleNamespace
+
+    emp_id = getattr(user, "EmployeeId", None)
+    if emp_id is None:
+        emp_id = getattr(user, "id", None)
+    if emp_id is None:
+        emp_id = getattr(user, "username", "")
+    emp_id_str = str(emp_id).strip()
+
+    resolved_role = _resolve_effective_role(user, override_role=override_role)
+    is_admin = (
+        getattr(user, "isAdmin", False) is True
+        or emp_id_str in config.ADMIN_USERS
+        or resolved_role in ("ADMIN", "CO")
+    )
+
+    branch_id = getattr(user, "Locationid", None) or getattr(user, "branch_id", None)
+    region_id = getattr(user, "RegionId", None) or getattr(user, "region_id", None)
+    zone_id = getattr(user, "ZoneId", None) or getattr(user, "zone_id", None)
+    dept_cd = getattr(user, "deptCd", None) or getattr(user, "dept_cd", None) or ""
+    email = getattr(user, "email_addr", None) or getattr(user, "email", None) or ""
+
+    return SimpleNamespace(
+        id=emp_id,
+        EmployeeId=emp_id,
+        username=emp_id_str,
+        Name=getattr(user, "Name", None) or getattr(user, "name", None) or f"Officer ({emp_id_str})",
+        LocationType=resolved_role,
+        location_type=resolved_role,
+        role=resolved_role,
+        Locationid=branch_id,
+        branchId=branch_id,
+        Branch_Name=getattr(user, "Branch_Name", None) or getattr(user, "branch_name", None),
+        RegionId=region_id,
+        regionId=region_id,
+        Region_Name=getattr(user, "Region_Name", None) or getattr(user, "region_name", None),
+        ZoneId=zone_id,
+        zoneId=zone_id,
+        Zone_Name=getattr(user, "Zone_Name", None) or getattr(user, "zone_name", None),
+        deptCd=dept_cd,
+        dept_cd=dept_cd,
+        email_addr=email,
+        email=email,
+        phone=getattr(user, "phone", None) or "",
+        Designation=getattr(user, "Designation", None) or getattr(user, "designation", None) or "",
+        GRADE=getattr(user, "GRADE", None) or getattr(user, "grade", None) or "",
+        Active=getattr(user, "Active", None) or getattr(user, "is_active", None) or "Y",
+        isAdmin=is_admin,
+    )
+
+
 async def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_employee_db)):
+    from types import SimpleNamespace
+    from app.core.uat_config import get_uat_user, is_uat_enabled
+
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Could not validate credentials",
@@ -157,11 +224,15 @@ async def get_current_user(token: str = Depends(oauth2_scheme), db: Session = De
         if username is None:
             raise credentials_exception
         token_data = TokenData(username=username)
+        token_role = str(payload.get("role") or "").upper().strip() or None
     except JWTError:
         raise credentials_exception
 
+    uat_mode = is_uat_enabled()
+    override_role = token_role if uat_mode and token_role else None
+
     now = time.time()
-    cache_key = str(token_data.username)
+    cache_key = f"{token_data.username}:{override_role or 'DB'}"
 
     # 1. Check in-memory cache for instant resolution
     if cache_key in _USER_CACHE:
@@ -175,12 +246,12 @@ async def get_current_user(token: str = Depends(oauth2_scheme), db: Session = De
         try:
             repo = EmployeeRepository(db)
             user = repo.get_by_id(token_data.username)
-        except Exception as err:
+        except Exception:
             _record_db_failure()
             user = None
 
     # If still not found, check primary DB session
-    if user is None:
+    if user is None and SessionLocal is not None:
         try:
             primary_db = SessionLocal()
             try:
@@ -191,6 +262,29 @@ async def get_current_user(token: str = Depends(oauth2_scheme), db: Session = De
         except Exception:
             pass
 
+    # In UAT/DEV mode, fall back to configured uat_users.json profile if absent in read-only directory DB
+    if user is None and uat_mode:
+        uat_entry = get_uat_user(identifier=token_data.username, role=override_role)
+        if uat_entry:
+            user = SimpleNamespace(
+                id=uat_entry.get("pfId", token_data.username),
+                EmployeeId=uat_entry.get("pfId", token_data.username),
+                Name=uat_entry.get("name") or uat_entry.get("title") or f"Officer ({token_data.username})",
+                LocationType=override_role or str(uat_entry.get("role", "CO")).upper(),
+                Locationid=uat_entry.get("branch_id") or 0,
+                Branch_Name=uat_entry.get("branch_name") or "",
+                RegionId=uat_entry.get("region_id") or 0,
+                Region_Name=uat_entry.get("region_name") or "",
+                ZoneId=uat_entry.get("zone_id") or 0,
+                Zone_Name=uat_entry.get("zone_name") or "",
+                deptCd=uat_entry.get("dept_cd") or "",
+                email_addr=uat_entry.get("email") or "",
+                phone=uat_entry.get("phone") or "",
+                Designation=uat_entry.get("designation") or "",
+                GRADE=uat_entry.get("grade") or "",
+                Active="Y",
+            )
+
     if user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -198,13 +292,15 @@ async def get_current_user(token: str = Depends(oauth2_scheme), db: Session = De
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    # Cache resolved user profile
+    principal = _build_user_principal(user, override_role=override_role)
+
+    # Cache detached user principal
     _USER_CACHE[cache_key] = {
-        "user": user,
+        "user": principal,
         "timestamp": now,
     }
 
-    return user
+    return principal
 
 
 READ_ONLY_USERS = set(getattr(config, "READ_ONLY_USERS", []))
@@ -215,13 +311,12 @@ def is_admin_user(user: Any) -> bool:
     if not user:
         return False
     user_id = str(getattr(user, "EmployeeId", "") or getattr(user, "id", "") or getattr(user, "username", "")).strip()
-    role = str(getattr(user, "LocationType", "") or getattr(user, "location_type", "") or getattr(user, "role", "")).upper().strip()
 
     if getattr(user, "isAdmin", False) is True:
         return True
     if user_id in config.ADMIN_USERS:
         return True
-    if role in ("ADMIN", "CO"):
+    if _resolve_effective_role(user) in ("ADMIN", "CO"):
         return True
     return False
 

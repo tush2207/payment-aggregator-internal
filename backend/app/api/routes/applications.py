@@ -17,6 +17,7 @@ from app.schemas.schemas import (Applications, ApplicationsUpdate, ProjectionDet
                                  ProjectionDetailsUpdate)
 from app.services.generate_po_service import PurchaseOrderService
 from app.services.generate_sanction_letter_service import SanctionLetterService
+from app.core import config
 from app.services.email_service import EmailService
 from app.api.routes.audit import create_audit_entry
 from app.api.routes.notifications import create_notification
@@ -139,55 +140,105 @@ def get_single_application(applicationId: int, db: Session = Depends(get_db), cu
         raise HTTPException(status_code=404, detail="Application not found")
     return serialize_application(application)
 
-@router.get('/api/get-all-applications/{zoneId}')
-@router.get('/get-all-applications/{zoneId}')
-def get_all_application(
-    zoneId: str = None, 
-    status: Optional[str] = None, 
-    search: Optional[str] = None, 
-    createdAt: Optional[str] = None, 
-    financialYear: Optional[str] = None, 
-    month: Optional[str] = None, 
-    startDate: Optional[str] = None, 
-    endDate: Optional[str] = None, 
-    page: Optional[int] = None,
-    pageSize: Optional[int] = None,
-    branchId: Optional[str] = None,
-    regionId: Optional[str] = None,
+def _parse_app_date(raw_created_at: Any) -> Optional[date]:
+    if not raw_created_at:
+        return None
+    if isinstance(raw_created_at, datetime):
+        return raw_created_at.date()
+    if isinstance(raw_created_at, date):
+        return raw_created_at
+    if isinstance(raw_created_at, str):
+        try:
+            return datetime.strptime(raw_created_at[:10], "%Y-%m-%d").date()
+        except Exception:
+            return None
+    return None
+
+
+def _is_rejected_app(app: Any) -> bool:
+    status_str = str(getattr(app, "status", "") or "").lower()
+    reason = getattr(app, "reasonOfRejection", None)
+    return (
+        "reject" in status_str
+        or bool(reason and str(reason).strip())
+        or (getattr(app, "rejectedDate", None) is not None)
+    )
+
+
+def _classify_application_stage(app: Any) -> int:
+    """
+    Returns canonical workflow pipeline stage index (0-6) for active/completed apps,
+    or -1 if rejected.
+    """
+    if not app or _is_rejected_app(app):
+        return -1
+    status_str = str(getattr(app, "status", "") or "").lower().strip()
+    if getattr(app, "isFinalApproved", False) or status_str in ("finalapproved", "approved", "completed", "finalapproval"):
+        return 6  # Final Approval
+    if getattr(app, "isQuoteAcceptRO", False) or status_str == "quoteaccepted":
+        return 5  # Customer Acceptance
+    if getattr(app, "isQuoteReviewCO", False) or getattr(app, "isMarkUpAddedCO", False) or status_str in ("reviewquote", "markupadded"):
+        return 4  # Quote Analysis
+    if getattr(app, "isQuoteAddedPA", False) or getattr(app, "isAggregatorAdded", False) or status_str in ("quotesubmitted", "quoterequested"):
+        return 3  # Quote Submission
+    if getattr(app, "isReviewByCO", False) or status_str in ("approvedbyco", "sendtoaggregators"):
+        return 2  # CO Review
+    if getattr(app, "isReviewByRO", False) or getattr(app, "isReviewByZO", False) or status_str in ("approvedbyro", "approvedbyzo"):
+        return 1  # RO / ZO Review
+    return 0      # Application Submission
+
+
+def _matches_kpi_status(app: Any, status_filter: str) -> bool:
+    norm = str(status_filter or "").strip().upper()
+    status_str = str(getattr(app, "status", "") or "").lower().strip()
+    is_rej = _is_rejected_app(app)
+    stage = _classify_application_stage(app)
+    is_appr = (not is_rej) and (stage == 6)
+    is_qry = (not is_rej) and ("query" in status_str)
+
+    if norm == "PENDING":
+        return (not is_rej) and (not is_appr) and (not is_qry) and stage in (0, 1)
+    if norm == "IN_PROGRESS":
+        return (not is_rej) and (not is_appr) and (stage >= 2 or is_qry)
+    if norm == "APPROVED":
+        return is_appr
+    if norm == "REJECTED":
+        return is_rej
+    if norm == "QUERY":
+        return is_qry
+    return status_str == str(status_filter).strip().lower()
+
+
+def _apply_role_scope(
+    query: Any,
+    current_user: User,
     userRole: Optional[str] = None,
-    export: Optional[str] = None,
-    db: Session = Depends(get_db), 
-    current_user: User = Depends(get_current_user)
+    zoneId: Optional[str] = None,
+    regionId: Optional[str] = None,
+    branchId: Optional[str] = None,
 ):
-    new_applications = []
-    today = date.today()
-    current_date = today.strftime("%Y-%m-%d")
-
-    query = db.query(ApplicationsInDB).filter(or_(ApplicationsInDB.isDeleted == False, ApplicationsInDB.isDeleted.is_(None)))
-
-    # Determine effective role for workflow stage-gate filtering (Requirement 9)
-    effective_role = (userRole or getattr(current_user, "LocationType", None) or getattr(current_user, "role", None) or "CO").upper().strip()
+    effective_role = (
+        userRole
+        or getattr(current_user, "LocationType", None)
+        or getattr(current_user, "role", None)
+        or "CO"
+    ).upper().strip()
 
     if effective_role == "BO":
-        # BO sees all applications belonging to their branch
         eff_branch = branchId or getattr(current_user, "Locationid", None) or getattr(current_user, "branchId", None) or getattr(current_user, "BranchId", None)
         if eff_branch and str(eff_branch).strip() not in ("all", "0", "00000", "undefined", "null", ""):
             try:
                 query = query.filter(ApplicationsInDB.branchId == int(eff_branch))
             except ValueError:
                 pass
-
     elif effective_role == "RO":
-        # RO sees all applications belonging to their region (pending review, approved, or rejected)
         eff_region = regionId or getattr(current_user, "RegionId", None) or getattr(current_user, "regionId", None) or getattr(current_user, "Region_Id", None)
         if eff_region and str(eff_region).strip() not in ("all", "0", "00000", "undefined", "null", ""):
             try:
                 query = query.filter(ApplicationsInDB.regionId == int(eff_region))
             except ValueError:
                 pass
-
     elif effective_role == "ZO":
-        # ZO sees applications in their zone ONLY AFTER RO approval is complete (or rejected at ZO/CO stage)
         eff_zone = zoneId or getattr(current_user, "ZoneId", None) or getattr(current_user, "zoneId", None) or getattr(current_user, "Zone_Id", None)
         if eff_zone and str(eff_zone).strip() not in ("all", "0", "00000", "undefined", "null", ""):
             try:
@@ -198,19 +249,17 @@ def get_all_application(
             or_(
                 ApplicationsInDB.isReviewByRO == True,
                 ApplicationsInDB.status.in_([
-                    "approvedbyro", "approvedbyzo", "approvedbyco", 
-                    "quoterequested", "quotesubmitted", "reviewquote", 
-                    "quoteaccepted", "finalapproval", "completed", "finalapproved"
+                    "approvedbyro", "approvedbyzo", "approvedbyco",
+                    "quoterequested", "quotesubmitted", "reviewquote",
+                    "quoteaccepted", "finalapproval", "completed", "finalapproved",
                 ]),
                 and_(
                     ApplicationsInDB.status == "rejected",
-                    ApplicationsInDB.rejectedRole.in_(["ZO", "CO"])
-                )
+                    ApplicationsInDB.rejectedRole.in_(["ZO", "CO"]),
+                ),
             )
         )
-
     else:
-        # CO / ADMIN: Sees bank-wide applications across all zones (or filtered by specific zone/region/branch if requested)
         if zoneId and str(zoneId).strip() not in ("all", "0", "00000", "undefined", "null", ""):
             try:
                 query = query.filter(ApplicationsInDB.zoneId == int(zoneId))
@@ -226,73 +275,58 @@ def get_all_application(
                 query = query.filter(ApplicationsInDB.branchId == int(branchId))
             except ValueError:
                 pass
+    return query
 
-    applications = query.order_by(ApplicationsInDB.createdAt.desc(), ApplicationsInDB.applicationId.desc()).all()
 
-
+def _filter_applications_in_memory(
+    applications: List[Any],
+    status: Optional[str] = None,
+    stage: Optional[int] = None,
+    search: Optional[str] = None,
+    createdAt: Optional[str] = None,
+    financialYear: Optional[str] = None,
+    month: Optional[str] = None,
+    startDate: Optional[str] = None,
+    endDate: Optional[str] = None,
+) -> List[Any]:
+    result: List[Any] = []
     for app in applications:
-        # Helper to extract date from app.createdAt
-        app_date = None
-        if app.createdAt:
-            if isinstance(app.createdAt, datetime):
-                app_date = app.createdAt.date()
-            elif isinstance(app.createdAt, date):
-                app_date = app.createdAt
-            elif isinstance(app.createdAt, str):
-                try:
-                    app_date = datetime.strptime(app.createdAt[:10], "%Y-%m-%d").date()
-                except Exception:
-                    app_date = None
+        app_date = _parse_app_date(getattr(app, "createdAt", None))
 
-        # 1. status filter
-        if status and status != "all" and app.status != status:
-            continue
-
-        # 2. search filter across multiple fields and identifiers
-        if search and search.strip():
-            s = str(search.strip()).lower()
-            app_id_str = str(app.applicationId or "").lower()
-            cust_name_str = str(app.customerName or "").lower()
-            acc_no_str = str(app.accountNo or "").lower()
-            email_str = str(app.email or "").lower()
-            cat_str = str(app.category or "").lower()
-            bus_cat_str = str(getattr(app, "businessCategory", "") or "").lower()
-            branch_str = str(app.branchName or "").lower()
-            branch_id_str = str(app.branchId or "").lower()
-            region_str = str(app.regionName or "").lower()
-            region_id_str = str(app.regionId or "").lower()
-            zone_str = str(app.zoneName or "").lower()
-            zone_id_str = str(app.zoneId or "").lower()
-            status_str = str(app.status or "").lower()
-            if not (
-                s in app_id_str
-                or s in cust_name_str
-                or s in acc_no_str
-                or s in email_str
-                or s in cat_str
-                or s in bus_cat_str
-                or s in branch_str
-                or s in branch_id_str
-                or s in region_str
-                or s in region_id_str
-                or s in zone_str
-                or s in zone_id_str
-                or s in status_str
-            ):
+        if status and str(status).strip().lower() != "all":
+            if not _matches_kpi_status(app, status):
                 continue
 
-        # 3. createdAt filter
-        if createdAt and createdAt.strip():
-            s = createdAt.strip()
-            if app_date:
-                if s not in app_date.strftime("%Y-%m-%d"):
-                    continue
-            else:
+        if stage is not None:
+            if _classify_application_stage(app) != stage:
                 continue
 
-        # 4. financialYear filter (e.g. "FY 2026-27" or "FY 2026-2027")
-        if financialYear and financialYear != "all" and financialYear.strip():
-            fy = financialYear.replace("FY ", "").strip()
+        if search and str(search).strip():
+            s = str(search).strip().lower()
+            searchable = " ".join([
+                str(app.applicationId or ""),
+                str(app.customerName or ""),
+                str(app.accountNo or ""),
+                str(app.email or ""),
+                str(app.category or ""),
+                str(getattr(app, "businessCategory", "") or ""),
+                str(app.branchName or ""),
+                str(app.branchId or ""),
+                str(app.regionName or ""),
+                str(app.regionId or ""),
+                str(app.zoneName or ""),
+                str(app.zoneId or ""),
+                str(app.status or ""),
+            ]).lower()
+            if s not in searchable:
+                continue
+
+        if createdAt and str(createdAt).strip():
+            if not app_date or str(createdAt).strip() not in app_date.strftime("%Y-%m-%d"):
+                continue
+
+        if financialYear and str(financialYear).strip().lower() != "all":
+            fy = str(financialYear).replace("FY ", "").strip()
             if "-" in fy:
                 try:
                     fy_start, fy_end = fy.split("-")
@@ -300,52 +334,75 @@ def get_all_application(
                     end_year = int(fy_end)
                     if end_year < 100:
                         end_year = (start_year // 100) * 100 + end_year
-                    
-                    if app_date:
-                        if app_date < date(start_year, 4, 1) or app_date > date(end_year, 3, 31):
-                            continue
-                    else:
+                    if not app_date or app_date < date(start_year, 4, 1) or app_date > date(end_year, 3, 31):
                         continue
                 except Exception as e:
                     print(f"Error parsing financial year: {e}")
 
-        # 5. month filter (0-indexed to match JS)
-        if month and month != "all" and str(month).strip():
+        if month is not None and str(month).strip() and str(month).strip().lower() != "all":
             try:
                 m_val = int(month)
-                if app_date:
-                    app_month = app_date.month - 1
-                    if app_month != m_val:
-                        continue
-                else:
+                if not app_date or (app_date.month - 1) != m_val:
                     continue
             except Exception as e:
                 print(f"Error parsing month: {e}")
 
-        # 6. date range filters
-        if startDate and startDate.strip():
+        if startDate and str(startDate).strip():
             try:
-                start_d = datetime.strptime(startDate.strip(), "%Y-%m-%d").date()
-                if app_date:
-                    if app_date < start_d:
-                        continue
-                else:
+                start_d = datetime.strptime(str(startDate).strip(), "%Y-%m-%d").date()
+                if not app_date or app_date < start_d:
                     continue
             except Exception as e:
                 print(f"Error parsing startDate: {e}")
 
-        if endDate and endDate.strip():
+        if endDate and str(endDate).strip():
             try:
-                end_d = datetime.strptime(endDate.strip(), "%Y-%m-%d").date()
-                if app_date:
-                    if app_date > end_d:
-                        continue
-                else:
+                end_d = datetime.strptime(str(endDate).strip(), "%Y-%m-%d").date()
+                if not app_date or app_date > end_d:
                     continue
             except Exception as e:
                 print(f"Error parsing endDate: {e}")
 
-        new_applications.append(app)
+        result.append(app)
+    return result
+
+
+@router.get('/api/get-all-applications/{zoneId}')
+@router.get('/get-all-applications/{zoneId}')
+def get_all_application(
+    zoneId: str = None, 
+    status: Optional[str] = None,
+    stage: Optional[int] = None,
+    search: Optional[str] = None, 
+    createdAt: Optional[str] = None, 
+    financialYear: Optional[str] = None, 
+    month: Optional[str] = None, 
+    startDate: Optional[str] = None, 
+    endDate: Optional[str] = None, 
+    page: Optional[int] = None,
+    pageSize: Optional[int] = None,
+    branchId: Optional[str] = None,
+    regionId: Optional[str] = None,
+    userRole: Optional[str] = None,
+    export: Optional[str] = None,
+    db: Session = Depends(get_db), 
+    current_user: User = Depends(get_current_user)
+):
+    query = db.query(ApplicationsInDB).filter(or_(ApplicationsInDB.isDeleted == False, ApplicationsInDB.isDeleted.is_(None)))
+    query = _apply_role_scope(query, current_user, userRole=userRole, zoneId=zoneId, regionId=regionId, branchId=branchId)
+    applications = query.order_by(ApplicationsInDB.createdAt.desc(), ApplicationsInDB.applicationId.desc()).all()
+
+    new_applications = _filter_applications_in_memory(
+        applications,
+        status=status,
+        stage=stage,
+        search=search,
+        createdAt=createdAt,
+        financialYear=financialYear,
+        month=month,
+        startDate=startDate,
+        endDate=endDate,
+    )
 
     total_records = len(new_applications)
 
@@ -384,6 +441,7 @@ def get_all_application(
         
         filters_dict = {
             "status": status,
+            "stage": stage,
             "search": search,
             "financialYear": financialYear,
             "month": month,
@@ -409,8 +467,10 @@ def get_all_application(
         return response
 
     if page is not None and pageSize is not None:
-        start = (page - 1) * pageSize
-        end = start + pageSize
+        safe_page = max(1, page)
+        safe_size = max(1, pageSize)
+        start = (safe_page - 1) * safe_size
+        end = start + safe_size
         sliced_applications = new_applications[start:end]
         return {
             "totalRecords": total_records,
@@ -751,62 +811,73 @@ def _background_outcome_email_worker(application_id: int, agg_name: str, agg_ema
             return
 
         # 1. Dispatch PO Award / Acceptance email to finalized aggregator
-        po_sent = EmailService.send_po_issuance_email(
-            aggregator_name=agg_name,
-            aggregator_email=str(agg_email).strip(),
-            contact_person=contact_person,
-            application=app,
-            po_data=po_details
-        )
-        app.poMailStatus = "SENT" if po_sent else "FAILED"
-        if po_sent:
-            app.poMailSentAt = datetime.now()
-            app.poMailRecipient = str(agg_email).strip()
+        if getattr(config, "ENABLE_QUOTE_ACCEPTED_MAIL", True):
+            po_sent = EmailService.send_po_issuance_email(
+                aggregator_name=agg_name,
+                aggregator_email=str(agg_email).strip(),
+                contact_person=contact_person,
+                application=app,
+                po_data=po_details
+            )
+            app.poMailStatus = "SENT" if po_sent else "FAILED"
+            if po_sent:
+                app.poMailSentAt = datetime.now()
+                app.poMailRecipient = str(agg_email).strip()
+            po_action = "PO_MAIL_DISPATCHED" if po_sent else "PO_MAIL_FAILED"
+            po_details_msg = (
+                f"PO notification successfully emailed to finalized vendor {agg_name} ({agg_email})"
+                if po_sent
+                else f"PO notification email FAILED for finalized vendor {agg_name} ({agg_email}). Check SMTP relay logs."
+            )
+        else:
+            app.poMailStatus = "SKIPPED"
+            po_action = "PO_MAIL_SKIPPED"
+            po_details_msg = f"PO acceptance email skipped for {agg_name} ({agg_email}) because ENABLE_QUOTE_ACCEPTED_MAIL=False in backend/.env."
+
         try:
             create_audit_entry(
                 db,
-                action="PO_MAIL_DISPATCHED" if po_sent else "PO_MAIL_FAILED",
+                action=po_action,
                 applicationId=application_id,
                 stage="PO Details",
                 performedBy="System / Final Approval Trigger",
-                details=(
-                    f"PO notification successfully emailed to finalized vendor {agg_name} ({agg_email})"
-                    if po_sent
-                    else f"PO notification email FAILED for finalized vendor {agg_name} ({agg_email}). Check SMTP relay logs."
-                )
+                details=po_details_msg,
             )
             db.commit()
         except Exception as audit_err:
             print(f"[AUDIT LOG ERROR] {audit_err}")
 
         # 2. Dispatch non-selection regret emails to all other competing aggregators
-        for other in other_aggregators_data:
-            try:
-                reg_sent = EmailService.send_quote_regret_email(
-                    aggregator_name=other["name"],
-                    aggregator_email=other["email"],
-                    contact_person=other.get("contact", ""),
-                    application=app
-                )
-                create_audit_entry(
-                    db,
-                    action="QUOTE_REGRET_EMAIL_DISPATCHED" if reg_sent else "QUOTE_REGRET_EMAIL_FAILED",
-                    applicationId=application_id,
-                    stage="Final Approval",
-                    performedBy="System / Final Approval Trigger",
-                    details=(
-                        f"Non-selection regret notification emailed to {other['name']} ({other['email']})"
-                        if reg_sent
-                        else f"Non-selection regret email FAILED for {other['name']} ({other['email']}). Check SMTP relay logs."
+        if getattr(config, "ENABLE_QUOTE_REJECTED_MAIL", True):
+            for other in other_aggregators_data:
+                try:
+                    reg_sent = EmailService.send_quote_regret_email(
+                        aggregator_name=other["name"],
+                        aggregator_email=other["email"],
+                        contact_person=other.get("contact", ""),
+                        application=app
                     )
-                )
-                db.commit()
-                if reg_sent:
-                    print(f"[REGRET EMAIL] Sent regret notification to {other['name']} ({other['email']})")
-                else:
-                    print(f"[REGRET EMAIL ERROR] Failed to send regret notification to {other['name']} ({other['email']})")
-            except Exception as reg_err:
-                print(f"[REGRET EMAIL DISPATCH ERROR] {reg_err}")
+                    create_audit_entry(
+                        db,
+                        action="QUOTE_REGRET_EMAIL_DISPATCHED" if reg_sent else "QUOTE_REGRET_EMAIL_FAILED",
+                        applicationId=application_id,
+                        stage="Final Approval",
+                        performedBy="System / Final Approval Trigger",
+                        details=(
+                            f"Non-selection regret notification emailed to {other['name']} ({other['email']})"
+                            if reg_sent
+                            else f"Non-selection regret email FAILED for {other['name']} ({other['email']}). Check SMTP relay logs."
+                        )
+                    )
+                    db.commit()
+                    if reg_sent:
+                        print(f"[REGRET EMAIL] Sent regret notification to {other['name']} ({other['email']})")
+                    else:
+                        print(f"[REGRET EMAIL ERROR] Failed to send regret notification to {other['name']} ({other['email']})")
+                except Exception as reg_err:
+                    print(f"[REGRET EMAIL DISPATCH ERROR] {reg_err}")
+        else:
+            print("[REGRET EMAIL] Skipped competing aggregator rejection emails (ENABLE_QUOTE_REJECTED_MAIL=False).")
 
     except Exception as worker_err:
         print(f"[BACKGROUND EMAIL WORKER ERROR] {worker_err}")
@@ -1777,6 +1848,27 @@ def resend_quote_email(
 
     recipients_str = ", ".join(recipients)
 
+    # Check if RFQ resend mail is enabled in backend/.env
+    if not getattr(config, "ENABLE_RFQ_RESEND_MAIL", True):
+        try:
+            create_audit_entry(
+                db=db,
+                action="RESEND_QUOTE_EMAIL_SKIPPED",
+                applicationId=applicationId,
+                stage="AGGREGATOR_QUOTE",
+                performedBy=getattr(current_user, "username", "System"),
+                details=f"Quotation resend email skipped for {agg_name} ({recipients_str}): ENABLE_RFQ_RESEND_MAIL=False in backend/.env."
+            )
+        except Exception as audit_err:
+            print(f"[AUDIT ERROR] Failed to record audit log: {audit_err}")
+        return {
+            "status": "skipped",
+            "skipped": True,
+            "message": "Quotation resend email is disabled (ENABLE_RFQ_RESEND_MAIL=False in backend/.env).",
+            "recipients": recipients,
+            "sent": False
+        }
+
     # Dispatch email
     try:
         sent = EmailService.send_quote_request_email(
@@ -1786,7 +1878,8 @@ def resend_quote_email(
             application=app,
             end_date_str=str(app.endDate) if hasattr(app, "endDate") and app.endDate else None,
             projections=unique_projs,
-            custom_data=payload
+            custom_data=payload,
+            is_resend=True,
         )
     except Exception as email_err:
         print(f"[EMAIL ERROR] Failed to dispatch email: {email_err}")
@@ -2252,6 +2345,17 @@ def resend_po_email(id: int, db: Session = Depends(get_db), current_user: User =
     if not app.finalizedAggregatorId:
         raise HTTPException(status_code=400, detail="Cannot dispatch outcome emails: No payment aggregator finalized for this application.")
 
+    if not getattr(config, "ENABLE_QUOTE_ACCEPTED_MAIL", True) and not getattr(config, "ENABLE_QUOTE_REJECTED_MAIL", True):
+        return {
+            "status": "skipped",
+            "skipped": True,
+            "message": "Outcome emails are disabled (ENABLE_QUOTE_ACCEPTED_MAIL=False and ENABLE_QUOTE_REJECTED_MAIL=False in backend/.env).",
+            "poMailStatus": app.poMailStatus,
+            "poMailSentAt": app.poMailSentAt,
+            "poMailRecipient": app.poMailRecipient,
+            "finalizedAggregatorName": app.finalizedAggregatorName
+        }
+
     # Reset poMailStatus to allow explicit manual re-trigger
     app.poMailStatus = "PENDING"
     success = dispatch_po_email_to_vendor(id, db, force=True)
@@ -2320,6 +2424,7 @@ def get_stage_metrics(
     zoneId: Optional[str] = None,
     branchId: Optional[str] = None,
     regionId: Optional[str] = None,
+    userRole: Optional[str] = None,
     financialYear: Optional[str] = None,
     month: Optional[str] = None,
     startDate: Optional[str] = None,
@@ -2329,63 +2434,17 @@ def get_stage_metrics(
     current_user: User = Depends(get_current_user)
 ):
     query = db.query(ApplicationsInDB).filter(or_(ApplicationsInDB.isDeleted == False, ApplicationsInDB.isDeleted.is_(None)))
-
-    if branchId and str(branchId).strip() not in ("all", "0", "00000", "undefined", "null", ""):
-        try:
-            query = query.filter(ApplicationsInDB.branchId == int(branchId))
-        except ValueError:
-            pass
-    elif regionId and str(regionId).strip() not in ("all", "0", "00000", "undefined", "null", ""):
-        try:
-            query = query.filter(ApplicationsInDB.regionId == int(regionId))
-        except ValueError:
-            pass
-    elif zoneId and str(zoneId).strip() not in ("all", "0", "00000", "undefined", "null", ""):
-        try:
-            query = query.filter(ApplicationsInDB.zoneId == int(zoneId))
-        except ValueError:
-            pass
-
+    query = _apply_role_scope(query, current_user, userRole=userRole, zoneId=zoneId, regionId=regionId, branchId=branchId)
     applications = query.all()
 
-    filtered_apps = []
-    for app in applications:
-        if search:
-            search_str = f"{app.customerName or ''} {app.applicationId or ''} {app.accountNo or ''} {app.category or ''} {app.branchName or ''} {app.status or ''}".lower()
-            if search.lower() not in search_str:
-                continue
-
-        if financialYear and financialYear != "all" and app.createdAt:
-            app_year = app.createdAt.year
-            app_month = app.createdAt.month
-            app_fy = f"FY {app_year}-{(app_year + 1) % 100:02d}" if app_month >= 4 else f"FY {app_year - 1}-{app_year % 100:02d}"
-            if app_fy != financialYear:
-                continue
-
-        if month and month != "all" and app.createdAt:
-            try:
-                if app.createdAt.month != (int(month) + 1):
-                    continue
-            except ValueError:
-                pass
-
-        if startDate and app.createdAt:
-            try:
-                start_dt = datetime.strptime(startDate, "%Y-%m-%d").date()
-                if app.createdAt.date() < start_dt:
-                    continue
-            except ValueError:
-                pass
-
-        if endDate and app.createdAt:
-            try:
-                end_dt = datetime.strptime(endDate, "%Y-%m-%d").date()
-                if app.createdAt.date() > end_dt:
-                    continue
-            except ValueError:
-                pass
-
-        filtered_apps.append(app)
+    filtered_apps = _filter_applications_in_memory(
+        applications,
+        search=search,
+        financialYear=financialYear,
+        month=month,
+        startDate=startDate,
+        endDate=endDate,
+    )
 
     stage_counts = [0, 0, 0, 0, 0, 0, 0]
     total_count = len(filtered_apps)
@@ -2396,37 +2455,26 @@ def get_stage_metrics(
     query_count = 0
 
     for app in filtered_apps:
-        status_str = str(app.status or "").lower()
-        is_rej = "reject" in status_str or bool(app.reasonOfRejection and app.reasonOfRejection.strip()) or (app.rejectedDate is not None)
-        is_appr = not is_rej and (app.isFinalApproved is True or status_str in ("finalapproved", "approved", "completed"))
-        is_query = not is_rej and ("query" in status_str or status_str == "query")
-
-        if is_rej:
+        if _is_rejected_app(app):
             rejected_count += 1
-        elif is_appr:
+            continue
+
+        stage = _classify_application_stage(app)
+        if 0 <= stage < 7:
+            stage_counts[stage] += 1
+
+        status_str = str(app.status or "").lower()
+        is_query = "query" in status_str
+
+        if stage == 6:
             approved_count += 1
-            stage_counts[6] += 1
         elif is_query:
             query_count += 1
             in_progress_count += 1
-        elif app.isQuoteAcceptRO:
+        elif stage >= 2:
             in_progress_count += 1
-            stage_counts[5] += 1
-        elif app.isQuoteReviewCO or app.isMarkUpAddedCO:
-            in_progress_count += 1
-            stage_counts[4] += 1
-        elif app.isQuoteAddedPA or app.isAggregatorAdded:
-            in_progress_count += 1
-            stage_counts[3] += 1
-        elif app.isReviewByCO:
-            in_progress_count += 1
-            stage_counts[2] += 1
-        elif app.isReviewByRO or app.isReviewByZO:
-            pending_count += 1
-            stage_counts[1] += 1
         else:
             pending_count += 1
-            stage_counts[0] += 1
 
     try:
         open_tickets = db.query(HelpDesk).filter(HelpDesk.status != "closed").count()

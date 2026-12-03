@@ -24,6 +24,7 @@ from app.schemas.schemas import (
     PaymentAggregatorUpdate,
     AggregatorAuditLogResponse
 )
+from app.core import config
 from app.services.email_service import EmailService, snapshot_application, snapshot_projections
 from app.api.routes.notifications import create_notification
 from app.core.aggregator_security import generate_strong_password, hash_password
@@ -190,15 +191,16 @@ def create_manageAggregator(
     except Exception as e:
         logger.warning(f"Audit log recording skipped: {e}")
 
-    # Dispatch onboarding credentials email with temporary password
-    if new_manageAggregator.email:
+    # Dispatch onboarding credentials email with temporary password (respecting ENABLE_AGGREGATOR_ONBOARDING_MAIL)
+    if new_manageAggregator.email and getattr(config, "ENABLE_AGGREGATOR_ONBOARDING_MAIL", True):
         try:
             background_tasks.add_task(
                 EmailService.send_aggregator_onboarding_email,
                 aggregator_name=new_manageAggregator.aggregatorName,
                 contact_person=new_manageAggregator.contactPersonName,
                 email=new_manageAggregator.email,
-                temp_password=temp_password
+                temp_password=temp_password,
+                is_reset=False,
             )
         except Exception as e:
             print(f"Warning: Failed to queue aggregator onboarding email: {e}")
@@ -223,36 +225,18 @@ def create_manageAggregator(
 @router.post('/manage-aggregator/{aggregatorId}/reset-credentials')
 def reset_aggregator_credentials(
     aggregatorId: int,
-    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_user: Any = Depends(verify_admin_permission)
 ):
+    from app.services.email_templates import render_aggregator_onboarding_email
+
     aggregator = db.query(ManageAggregatorInDB).filter(
         and_(ManageAggregatorInDB.aggregatorId == aggregatorId, ManageAggregatorInDB.isDeleted == False)
     ).first()
     if not aggregator:
         raise HTTPException(status_code=404, detail="Manage Aggregator not found")
 
-    new_temp_password = generate_strong_password(14)
-    aggregator.hashed_password = hash_password(new_temp_password)
-    aggregator.must_reset_password = True
-    aggregator.failed_login_attempts = 0
-    aggregator.locked_until = None
-    db.commit()
-
-    # Record Audit Log
-    admin_name = getattr(current_user, "EmployeeId", None) or getattr(current_user, "username", "CBI Admin")
-    log_aggregator_audit(
-        db=db,
-        action="CREDENTIALS_RESET",
-        aggregatorId=aggregator.aggregatorId,
-        aggregatorName=aggregator.aggregatorName,
-        performedBy=str(admin_name),
-        userRole="ADMIN",
-        details=f"Portal login credentials reset by {admin_name}. New temporary password dispatched to {aggregator.email} with mandatory reset flag set."
-    )
-
-    # Gather recipient emails (primary + alternate)
+    # Gather recipient emails (primary + alternate) before mutating credentials
     recipients = []
     if aggregator.email and aggregator.email.strip():
         recipients.append(aggregator.email.strip())
@@ -261,18 +245,84 @@ def reset_aggregator_credentials(
         if alt not in recipients:
             recipients.append(alt)
 
-    if recipients:
-        background_tasks.add_task(
-            EmailService.send_aggregator_onboarding_email,
+    reset_mail_enabled = (
+        getattr(config, "ENABLE_AGGREGATOR_RESET_CREDENTIALS_MAIL", True)
+        and getattr(config, "ENABLE_MAIL", True)
+        and getattr(config, "EMAIL_ENABLED", True)
+    )
+    if reset_mail_enabled and not recipients:
+        raise HTTPException(
+            status_code=400,
+            detail=f"No email address found for aggregator '{aggregator.aggregatorName}'. Please update the aggregator email first."
+        )
+
+    new_temp_password = generate_strong_password(14)
+    aggregator.hashedPassword = hash_password(new_temp_password)
+    aggregator.mustResetPassword = True
+    aggregator.failedLoginAttempts = 0
+    aggregator.lockedUntil = None
+
+    admin_name = getattr(current_user, "EmployeeId", None) or getattr(current_user, "username", "CBI Admin")
+
+    if recipients and reset_mail_enabled:
+        display_email = ", ".join(recipients)
+        portal = getattr(config, "AGGREGATOR_PORTAL_URL", "http://localhost:5174")
+        rendered = render_aggregator_onboarding_email(
             aggregator_name=aggregator.aggregatorName,
             contact_person=aggregator.contactPersonName,
-            email=recipients,
-            temp_password=new_temp_password
+            email=display_email,
+            temp_password=new_temp_password,
+            portal_url=portal,
         )
+        mail_result = EmailService.send_email_with_status(
+            to_emails=recipients,
+            subject=rendered["subject"],
+            html_content=rendered["html_content"],
+            text_content=rendered["text_content"],
+            from_email=getattr(config, "MAIL_ONBOARDING_FROM_EMAIL", config.SMTP_FROM_EMAIL),
+            from_name=getattr(config, "MAIL_ONBOARDING_FROM_NAME", config.SMTP_FROM_NAME),
+        )
+        if not mail_result.get("success"):
+            db.rollback()
+            err_msg = mail_result.get("error") or "SMTP relay unreachable."
+            log_aggregator_audit(
+                db=db,
+                action="CREDENTIALS_RESET_MAIL_FAILED",
+                aggregatorId=aggregator.aggregatorId,
+                aggregatorName=aggregator.aggregatorName,
+                performedBy=str(admin_name),
+                userRole="ADMIN",
+                details=f"Onboarding credentials email FAILED for {display_email}: {err_msg}"
+            )
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=f"Failed to dispatch onboarding credentials email to {display_email}: {err_msg}"
+            )
+
+    db.commit()
+
+    log_aggregator_audit(
+        db=db,
+        action="CREDENTIALS_RESET",
+        aggregatorId=aggregator.aggregatorId,
+        aggregatorName=aggregator.aggregatorName,
+        performedBy=str(admin_name),
+        userRole="ADMIN",
+        details=(
+            f"Portal login credentials reset by {admin_name}. New temporary password dispatched to {', '.join(recipients)} with mandatory reset flag set."
+            if reset_mail_enabled
+            else f"Portal login credentials reset by {admin_name}. Email skipped (disabled in backend/.env)."
+        )
+    )
 
     return {
         "success": True,
-        "message": f"New temporary password generated and dispatched to {', '.join(recipients) if recipients else aggregator.email}.",
+        "emailSkipped": not reset_mail_enabled,
+        "message": (
+            f"New temporary password generated and dispatched to {', '.join(recipients)}."
+            if reset_mail_enabled
+            else "New temporary password generated (email dispatch disabled in backend/.env)."
+        ),
         "aggregatorId": aggregatorId,
         "email": aggregator.email,
         "temporaryPassword": new_temp_password if config.DEV_MODE else None
@@ -528,8 +578,8 @@ def create_paymentAggregator(
                     ):
                         agg_custom_data["recipient_name"] = per_agg_recipient
 
-                    # Queue email dispatch task in background using detached snapshots
-                    if recipients:
+                    # Queue email dispatch task in background using detached snapshots (respecting ENABLE_RFQ_MAIL)
+                    if recipients and getattr(config, "ENABLE_RFQ_MAIL", True):
                         dispatched_recipients.append({
                             "aggregatorName": agg_name,
                             "email": ", ".join(recipients),
@@ -549,7 +599,8 @@ def create_paymentAggregator(
                                 application=app_snapshot,
                                 end_date_str=str(agg_entry.endDate) if agg_entry.endDate else None,
                                 projections=projs_snapshot,
-                                custom_data=agg_custom_data
+                                custom_data=agg_custom_data,
+                                is_resend=False,
                             )
                         except Exception as e:
                             print(f"Warning: Failed to queue quote request email: {e}")
@@ -567,6 +618,16 @@ def create_paymentAggregator(
                     details=f"Quotation request emails dispatched to: {agg_names} with projection schedule."
                 )
                 db.add(audit_log)
+            elif not getattr(config, "ENABLE_RFQ_MAIL", True):
+                audit_user = getattr(current_user, "EmployeeId", None) or getattr(current_user, "username", "Central Office")
+                db.add(ApplicationAuditLogInDB(
+                    applicationId=app_id,
+                    action="SEND_FOR_QUOTE",
+                    stage="Add Aggregator",
+                    performedBy=str(audit_user),
+                    userRole="CO",
+                    details="Aggregators assigned for quotation (RFQ email dispatch skipped: ENABLE_RFQ_MAIL=False in backend/.env)."
+                ))
 
     db.commit()
     for aggregator in db_objects:
@@ -760,8 +821,7 @@ def update_paymentAggregator(applicationId: int, aggregatorId: int, new_PaymentA
 # --- Test Email Dispatch Endpoint ---
 from types import SimpleNamespace
 from pydantic import BaseModel
-from app.core import config
-from app.services.email_templates import render_quote_request_email
+from app.services.email_templates import render_email_preview_by_type, render_quote_request_email
 
 class TestEmailRequest(BaseModel):
     toEmail: Optional[str] = None
@@ -769,6 +829,7 @@ class TestEmailRequest(BaseModel):
     recipientName: Optional[str] = "Partner POC"
     applicationId: Optional[int] = None
     aggregatorName: Optional[str] = "Payment Aggregator"
+    mailType: Optional[str] = "rfq"
 
 @router.post('/api/test-email')
 def test_email_dispatch(payload: TestEmailRequest, db: Session = Depends(get_db), current_user: Any = Depends(get_current_user)):
@@ -778,49 +839,64 @@ def test_email_dispatch(payload: TestEmailRequest, db: Session = Depends(get_db)
         if not to_email:
             raise HTTPException(status_code=400, detail="Recipient email address (toEmail) is required.")
 
-        # Find specified or sample application from DB; fall back to sample object if DB has none yet
-        app = None
-        if payload.applicationId:
-            app = db.query(ApplicationsInDB).filter(ApplicationsInDB.applicationId == payload.applicationId).first()
-        if not app:
-            app = db.query(ApplicationsInDB).filter(ApplicationsInDB.isDeleted == False).first()
+        mail_type = (payload.mailType or "rfq").strip().lower()
+        sender_map = {
+            "onboarding": (config.MAIL_ONBOARDING_FROM_EMAIL, config.MAIL_ONBOARDING_FROM_NAME),
+            "rfq": (config.MAIL_RFQ_FROM_EMAIL, config.MAIL_RFQ_FROM_NAME),
+            "accepted": (config.MAIL_OUTCOME_FROM_EMAIL, config.MAIL_OUTCOME_FROM_NAME),
+            "rejected": (config.MAIL_OUTCOME_FROM_EMAIL, config.MAIL_OUTCOME_FROM_NAME),
+            "alert": (config.MAIL_ALERT_FROM_EMAIL, config.MAIL_ALERT_FROM_NAME),
+        }
+        from_email, from_name = sender_map.get(mail_type, (config.SMTP_FROM_EMAIL, config.SMTP_FROM_NAME))
 
-        app_ctx = snapshot_application(app) if app else SimpleNamespace(
-            applicationId=payload.applicationId or 0,
-            customerName="Diagnostic Test Merchant",
-            category="Commercial",
-            businessCategory="E-Commerce",
-            avgTransactionSize=1000,
-            avgTransactionYearly=12000,
-            totalAnnualTransaction=12000000,
-            isNegotiationRequested=False,
-            negotiationRemarks="",
-            currentQuoteVersion=1,
-        )
+        if mail_type == "rfq":
+            # Find specified or sample application from DB; fall back to sample object if DB has none yet
+            app = None
+            if payload.applicationId:
+                app = db.query(ApplicationsInDB).filter(ApplicationsInDB.applicationId == payload.applicationId).first()
+            if not app:
+                app = db.query(ApplicationsInDB).filter(ApplicationsInDB.isDeleted == False).first()
 
-        projections = []
-        if app and getattr(app, "applicationId", None):
-            projections = snapshot_projections(
-                db.query(ProjectionDetailsInDB).filter(
-                    and_(ProjectionDetailsInDB.applicationId == app.applicationId, ProjectionDetailsInDB.isIB == False)
-                ).all()
+            app_ctx = snapshot_application(app) if app else SimpleNamespace(
+                applicationId=payload.applicationId or 0,
+                customerName="Diagnostic Test Merchant",
+                category="Commercial",
+                businessCategory="E-Commerce",
+                avgTransactionSize=1000,
+                avgTransactionYearly=12000,
+                totalAnnualTransaction=12000000,
+                isNegotiationRequested=False,
+                negotiationRemarks="",
+                currentQuoteVersion=1,
             )
 
-        portal_url = getattr(config, "AGGREGATOR_PORTAL_URL", None) or config.PORTAL_BASE_URL
-        rendered = render_quote_request_email(
-            aggregator_name=payload.aggregatorName or "Test Payment Aggregator",
-            contact_person=payload.recipientName or "Partner POC",
-            application=app_ctx,
-            end_date_str=datetime.now(timezone.utc).strftime("%Y-%m-%dT23:59:59.000Z"),
-            portal_url=portal_url,
-            projections=projections,
-        )
+            projections = []
+            if app and getattr(app, "applicationId", None):
+                projections = snapshot_projections(
+                    db.query(ProjectionDetailsInDB).filter(
+                        and_(ProjectionDetailsInDB.applicationId == app.applicationId, ProjectionDetailsInDB.isIB == False)
+                    ).all()
+                )
+
+            portal_url = getattr(config, "AGGREGATOR_PORTAL_URL", None) or config.PORTAL_BASE_URL
+            rendered = render_quote_request_email(
+                aggregator_name=payload.aggregatorName or "Test Payment Aggregator",
+                contact_person=payload.recipientName or "Partner POC",
+                application=app_ctx,
+                end_date_str=datetime.now(timezone.utc).strftime("%Y-%m-%dT23:59:59.000Z"),
+                portal_url=portal_url,
+                projections=projections,
+            )
+        else:
+            rendered = render_email_preview_by_type(mail_type, browser_safe=False)
 
         result = EmailService.send_email_with_status(
             to_emails=to_email,
             subject=rendered["subject"],
             html_content=rendered["html_content"],
             text_content=rendered["text_content"],
+            from_email=from_email,
+            from_name=from_name,
         )
         success = bool(result.get("success"))
         used_host = result.get("host") or config.SMTP_HOST
@@ -829,8 +905,10 @@ def test_email_dispatch(payload: TestEmailRequest, db: Session = Depends(get_db)
             "success": success,
             "status": "success" if success else "failed",
             "mocked": bool(result.get("mocked")),
+            "mailType": mail_type,
+            "fromEmail": from_email,
             "message": (
-                f"Test quotation request email dispatched successfully to {to_email} via {used_host}:{config.SMTP_PORT}"
+                f"Test '{mail_type}' email dispatched successfully from {from_email} to {to_email} via {used_host}:{config.SMTP_PORT}"
                 if success
                 else f"Failed to send email via Bank SMTP relay ({config.SMTP_HOST}:{config.SMTP_PORT}). {result.get('error') or 'Check relay host/port and network reachability in backend/.env.'}"
             ),
@@ -844,6 +922,8 @@ def test_email_dispatch(payload: TestEmailRequest, db: Session = Depends(get_db)
         }
     except HTTPException:
         raise
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
     except Exception as e:
         return JSONResponse(
             status_code=500,

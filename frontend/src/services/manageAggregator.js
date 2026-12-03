@@ -71,7 +71,7 @@ const manageAggregatorServices = {
   //  Reset & Resend Aggregator Login Credentials
   resetCredentials: async (aggregatorId, config) => {
     try {
-      return await postMethod(ApiUrls.RESET_AGGREGATOR_CREDENTIALS(aggregatorId), {}, config);
+      return await postMethod(ApiUrls.RESET_AGGREGATOR_CREDENTIALS(aggregatorId), {}, { timeout: 45000, ...config });
     } catch (error) {
       console.error(`Error in ${ApiUrls.RESET_AGGREGATOR_CREDENTIALS(aggregatorId)}:`, error);
       throw error;
@@ -79,7 +79,7 @@ const manageAggregatorServices = {
   },
   sendCredentialsEmail: async (aggregatorId, config) => {
     try {
-      return await postMethod(ApiUrls.RESET_AGGREGATOR_CREDENTIALS(aggregatorId), {}, config);
+      return await postMethod(ApiUrls.RESET_AGGREGATOR_CREDENTIALS(aggregatorId), {}, { timeout: 45000, ...config });
     } catch (error) {
       console.error(`Error in ${ApiUrls.RESET_AGGREGATOR_CREDENTIALS(aggregatorId)}:`, error);
       throw error;
@@ -87,7 +87,7 @@ const manageAggregatorServices = {
   },
   resetPasswordEmail: async (aggregatorId, config) => {
     try {
-      return await postMethod(ApiUrls.RESET_AGGREGATOR_CREDENTIALS(aggregatorId), {}, config);
+      return await postMethod(ApiUrls.RESET_AGGREGATOR_CREDENTIALS(aggregatorId), {}, { timeout: 45000, ...config });
     } catch (error) {
       console.error(`Error in ${ApiUrls.RESET_AGGREGATOR_CREDENTIALS(aggregatorId)}:`, error);
       throw error;
@@ -118,7 +118,7 @@ const manageAggregatorServices = {
   //  Test Email Dispatch
   testEmail: async (data, config) => {
     try {
-      return await postMethod(ApiUrls.TEST_EMAIL, data, config);
+      return await postMethod(ApiUrls.TEST_EMAIL, data, { timeout: 45000, ...config });
     } catch (error) {
       console.error(`Error in ${ApiUrls.TEST_EMAIL}:`, error);
       throw error;

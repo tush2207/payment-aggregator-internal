@@ -356,6 +356,59 @@ def get_latest_email_preview():
     )
 
 
+@app.get("/api/email-preview/{mail_type}", response_class=HTMLResponse, include_in_schema=False)
+@app.get("/email-preview/{mail_type}", response_class=HTMLResponse, include_in_schema=False)
+def get_email_template_preview(mail_type: str):
+    """
+    Browser-renderable preview for each email type:
+    'onboarding', 'rfq', 'accepted', 'rejected', 'alert', 'quote_ack', 'password_reset'.
+    """
+    from app.services.email_templates import render_email_preview_by_type
+    try:
+        rendered = render_email_preview_by_type(mail_type, browser_safe=True)
+        return HTMLResponse(content=rendered["html_content"], status_code=200)
+    except ValueError as ve:
+        return HTMLResponse(
+            content=f"<html><body style='font-family:Arial;padding:32px;'><h3>{ve}</h3><p>Supported types: onboarding, rfq, accepted, rejected, alert, quote_ack, password_reset</p></body></html>",
+            status_code=400,
+        )
+
+
+@app.get("/api/system/email-config", tags=["Health"])
+def get_system_email_config(current_user=Depends(verify_admin_permission)):
+    """Returns non-sensitive Bank SMTP relay configuration, 5 sender IDs, and per-flow toggle status."""
+    return {
+        "enableMail": config.ENABLE_MAIL,
+        "smtpHost": config.SMTP_HOST,
+        "smtpFallbackHost": config.SMTP_FALLBACK_HOST,
+        "smtpPort": config.SMTP_PORT,
+        "smtpUseTls": config.SMTP_USE_TLS,
+        "smtpTlsVerify": config.SMTP_TLS_VERIFY,
+        "devEmailOverride": config.DEV_EMAIL_OVERRIDE,
+        "senders": {
+            "default": {"email": config.SMTP_FROM_EMAIL, "name": config.SMTP_FROM_NAME},
+            "onboarding": {"email": config.MAIL_ONBOARDING_FROM_EMAIL, "name": config.MAIL_ONBOARDING_FROM_NAME},
+            "rfq": {"email": config.MAIL_RFQ_FROM_EMAIL, "name": config.MAIL_RFQ_FROM_NAME},
+            "outcome": {"email": config.MAIL_OUTCOME_FROM_EMAIL, "name": config.MAIL_OUTCOME_FROM_NAME},
+            "alert": {"email": config.MAIL_ALERT_FROM_EMAIL, "name": config.MAIL_ALERT_FROM_NAME},
+        },
+        "toggles": {
+            "ENABLE_MAIL": config.ENABLE_MAIL,
+            "ENABLE_AGGREGATOR_ONBOARDING_MAIL": config.ENABLE_AGGREGATOR_ONBOARDING_MAIL,
+            "ENABLE_AGGREGATOR_RESET_CREDENTIALS_MAIL": config.ENABLE_AGGREGATOR_RESET_CREDENTIALS_MAIL,
+            "ENABLE_AGGREGATOR_PASSWORD_CHANGED_MAIL": config.ENABLE_AGGREGATOR_PASSWORD_CHANGED_MAIL,
+            "ENABLE_RFQ_MAIL": config.ENABLE_RFQ_MAIL,
+            "ENABLE_RFQ_RESEND_MAIL": config.ENABLE_RFQ_RESEND_MAIL,
+            "ENABLE_QUOTE_SUBMITTED_ACK_MAIL": config.ENABLE_QUOTE_SUBMITTED_ACK_MAIL,
+            "ENABLE_QUOTE_ACCEPTED_MAIL": config.ENABLE_QUOTE_ACCEPTED_MAIL,
+            "ENABLE_QUOTE_REJECTED_MAIL": config.ENABLE_QUOTE_REJECTED_MAIL,
+            "SYSTEM_ALERTS_ENABLED": config.SYSTEM_ALERTS_ENABLED,
+            "ENABLE_SYSTEM_DOWN_ALERT_MAIL": config.ENABLE_SYSTEM_DOWN_ALERT_MAIL,
+            "ALERT_SEND_RECOVERY_EMAIL": config.ALERT_SEND_RECOVERY_EMAIL,
+        },
+    }
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # INCLUDE API ROUTERS
 # ─────────────────────────────────────────────────────────────────────────────
